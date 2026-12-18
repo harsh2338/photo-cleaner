@@ -18,6 +18,9 @@ class Thresholds {
   static const double nearCosBurst = 0.88;
   static const Duration burstWindow = Duration(seconds: 10);
 
+  /// Videos: lengths must be this close to count as copies.
+  static const int videoMaxDurationDiffSec = 1;
+
   /// Same scene: similarity to the group's leader photo.
   static const double sceneCos = 0.80;
 }

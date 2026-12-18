@@ -37,4 +37,24 @@ void main() {
     expect(find.textContaining('no internet access'), findsOneWidget);
     expect(find.text('Open Settings'), findsOneWidget);
   });
+
+  testWidgets('results stay one tap away while a scan runs, and progress reads clearly', (tester) async {
+    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState()
+      ..ready = true
+      ..permission = PermissionState.authorized
+      ..hasResults = true
+      ..scanning = true
+      ..stage = 'Grouping similar items…'
+      ..done = 45
+      ..total = 100
+      ..progressIsPercent = true
+      ..groups = [PhotoGroup(kind: GroupKind.near, ids: ['a', 'b'], suggestedKeepId: 'a')];
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(state: state)));
+    expect(find.text('View results (1 group)'), findsOneWidget);
+    expect(find.text('Grouping similar items… 45%'), findsOneWidget);
+    expect(find.textContaining('of 100'), findsNothing);
+  });
 }

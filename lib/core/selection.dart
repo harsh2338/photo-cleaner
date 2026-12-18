@@ -42,6 +42,20 @@ class Selection {
 
   void clear(PhotoGroup g) => _marked.removeAll(g.ids);
 
+  /// After groups change (e.g. while a scan is still running), makes sure no
+  /// group is left with every item marked: the suggested keeper (or another
+  /// item) is unmarked. Returns the ids that were unmarked.
+  List<String> repairGroups(List<PhotoGroup> groups) {
+    final unmarked = <String>[];
+    for (final g in groups) {
+      if (g.ids.isNotEmpty && g.ids.every(_marked.contains)) {
+        _marked.remove(g.suggestedKeepId) || _marked.remove(g.ids.first);
+        unmarked.add(g.ids.contains(g.suggestedKeepId) ? g.suggestedKeepId : g.ids.first);
+      }
+    }
+    return unmarked;
+  }
+
   void keepAll(PhotoGroup g) {
     clear(g);
     dismissedGroups.add(g.key);
@@ -50,6 +64,11 @@ class Selection {
   void restoreGroup(PhotoGroup g) => dismissedGroups.remove(g.key);
 
   void unmark(String id) => _marked.remove(id);
+
+  /// Puts back marks saved from an earlier session (already re-checked).
+  void restore(Iterable<String> ids) => _marked
+    ..clear()
+    ..addAll(ids);
   void forgetMoved(Iterable<String> ids) => _marked.removeAll(ids);
 
   int markedBytes(Map<String, PhotoFeatures> f) =>

@@ -3,6 +3,7 @@ import 'package:photo_manager/photo_manager.dart';
 
 import '../app_state.dart';
 import '../core/models.dart';
+import 'format.dart';
 import 'history_screen.dart';
 import 'results_screen.dart';
 import 'scanning_screen.dart';
@@ -145,29 +146,54 @@ class _HomeBody extends StatelessWidget {
               isThreeLine: true,
             ),
           ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-          icon: const Icon(Icons.search),
-          label: const Text('Scan'),
-          onPressed: state.chosenKinds.isEmpty
-              ? null
-              : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ScanningScreen(state: state))),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: SwitchListTile(
+            value: state.includeVideos,
+            onChanged: state.setIncludeVideos,
+            secondary: const Icon(Icons.videocam_outlined, size: 32),
+            title: const Text('Include videos'),
+            subtitle: const Text('Videos usually take the most space. They are matched with other videos '
+                'of the same length (exact and near copies only).'),
+            isThreeLine: true,
+          ),
         ),
+        const SizedBox(height: 16),
+        // Results are always one tap away, also while a scan is running.
+        if (state.hasResults && state.groups.isNotEmpty) ...[
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: Text('View results (${plural(state.groups.length, 'group')})'),
+            onPressed: () =>
+                Navigator.push(context, MaterialPageRoute(builder: (_) => ResultsScreen(state: state))),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (state.scanning)
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            icon: const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            label: Text('${state.stage} ${state.progressText}'.trim()),
+            onPressed: state.groups.isEmpty
+                ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ScanningScreen(state: state)))
+                : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ResultsScreen(state: state))),
+          )
+        else
+          (state.hasResults ? OutlinedButton.icon : FilledButton.icon)(
+            style: (state.hasResults ? OutlinedButton.styleFrom : FilledButton.styleFrom)(
+                minimumSize: const Size.fromHeight(56)),
+            icon: const Icon(Icons.search),
+            label: Text(state.hasResults ? 'Scan again (checks new and changed photos)' : 'Scan'),
+            onPressed: state.chosenKinds.isEmpty
+                ? null
+                : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ScanningScreen(state: state))),
+          ),
         if (state.chosenKinds.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text('Tick at least one option above.', textAlign: TextAlign.center),
           ),
-        if (state.hasResults) ...[
-          const SizedBox(height: 8),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-            onPressed: () =>
-                Navigator.push(context, MaterialPageRoute(builder: (_) => ResultsScreen(state: state))),
-            child: const Text('Back to last results'),
-          ),
-        ],
       ],
     );
   }

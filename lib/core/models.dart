@@ -13,6 +13,8 @@ class PhotoFeatures {
     this.emb,
     this.sha,
     this.sharpness = 0,
+    this.isVideo = false,
+    this.durationSec = 0,
   });
 
   final String id;
@@ -26,7 +28,25 @@ class PhotoFeatures {
   String? sha;
   double sharpness;
 
+  /// Videos are matched only with videos, by a frame and their length.
+  final bool isVideo;
+  final int durationSec;
+
   int get pixels => width * height;
+
+  PhotoFeatures withFileSize(int size) => PhotoFeatures(
+      id: id,
+      width: width,
+      height: height,
+      fileSize: size,
+      created: created,
+      favorite: favorite,
+      dhash: dhash,
+      emb: emb,
+      sha: sha,
+      sharpness: sharpness,
+      isVideo: isVideo,
+      durationSec: durationSec);
 }
 
 enum GroupKind { exact, near, scene }

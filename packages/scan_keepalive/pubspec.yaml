@@ -1,0 +1,23 @@
+name: scan_keepalive
+description: "Keeps Photo Cleaner's on-device scan running while the app is in the background (Android foreground service with a progress notification). No network use."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.3
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.harsh.scan_keepalive
+        pluginClass: ScanKeepalivePlugin

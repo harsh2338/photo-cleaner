@@ -119,3 +119,73 @@ Model: `onnx-community/dinov2-small` int8-quantised ONNX (24 MB), with a Gather 
 | Unrelated | 20 | -0.03 / 0.01 / 0.12 | 23 to 42 |
 
 int8 stays within about 0.01 of fp32. With the rules above, all 28 near pairs are caught and none of the unrelated pairs match. Of the 15 scene pairs, 13 come out as same scene, 1 as a near copy (a 60% zoom) and 1 is missed (0.75, a texture-only image). The test photos are very varied, so real camera rolls will produce higher similarity between unrelated photos than this. That is why the same-scene threshold stays at a conservative 0.80.
+
+## Addition (2026-12-18): sort by size, and videos
+
+Harsh asked for "an option to sort them by size so that the larger images and videos can be deleted first".
+
+- **Videos:** there is an "Include videos" switch on the home screen, on by default. Videos are only ever matched with other videos, and their lengths must be within 1 s of each other.
+  - **Exact copies:** same length, same dimensions and the same frame fingerprint, then a SHA-256 of the file. The file is streamed, so large videos are never loaded into memory.
+  - **Near copies:** the same rules as photos, applied to the video's thumbnail frame.
+  - Videos are never put in Same scene groups.
+  - The viewer shows one frame with the length. There is no playback in this version.
+- **Sorting:** the Results screen has a sort menu with four orders:
+  - **Most space to free** (default): the bytes freed if everything except the ★ item and favourites were removed.
+  - **Largest file first**
+  - **Newest first**
+  - **Most items**
+
+  Inside a group, size-based sorts put the largest item first, and the other sorts go oldest first. Filter chips (All / Photos / Videos) appear when there are video groups. Sorting and filtering never change what is marked; a test checks this.
+- All safety nets apply to videos unchanged: the same marking rules, the Review screen, the system dialog and the 30-day trash.
+
+## Addition (2026-12-18): results while scanning
+
+Harsh asked for duplicates to show up while the rest of the library is still being analysed.
+
+- The scan runs in the background, newest items first. Results open as soon as the first groups are found. On the results screen a banner shows progress and has a Stop button. The screen stays awake until the scan ends.
+- **Refresh timing:** the first results appear after 120 items are analysed. Later refreshes wait until the analysed count has grown by 50%, and the gap between refreshes is kept between 200 and 2,000 items. Each regroup runs in a background isolate while analysis carries on.
+- **Faster analysis:** the next batch's thumbnails are read and decoded while the model works on the current batch. The iCloud check now runs per batch instead of as one long pass over the whole library before anything else.
+- **Safety while results change:**
+  - Marks on items that drop out of every group are cleared.
+  - After each refresh, no group may have all of its items marked; the suggested keeper is unmarked if needed.
+  - Items moved to the trash during a scan are never brought back into the results.
+  - The re-check right before removal, the Review screen and the system dialog are unchanged.
+- **Stopping early:** if the scan is stopped, the results so far stay on screen with a note. A later scan is quick for items already checked, because they are cached.
+
+## Addition (2026-12-18): mark all except ★ for the whole list
+
+Each results tab has a "Mark all except ★ in N groups" button. It covers the groups currently shown, so it follows the active Photos/Videos filter and skips groups hidden with Keep all.
+
+- A dialog first says how many items and roughly how many MB will be marked. Nothing is marked unless the user confirms.
+- The ★ item and favourites are never marked.
+- Groups found later in a running scan are not marked.
+- "Clear all marks here" undoes it.
+- Removal still needs the Review screen and the phone's own confirmation.
+
+## Addition (2026-12-18): saved results and background scanning
+
+- **Saved results:** after every change (debounced), and whenever the app goes to the background, the app saves `results.json` in its private folder. It holds the groups, item metadata (no fingerprints), the user's marks, the scan types, the sort and the filter.
+  - On launch the saved results are re-checked against the library before they are shown. Items deleted elsewhere are dropped, along with groups left with fewer than 2 items. Favourites are refreshed and unmarked. No group is left fully marked.
+  - A quiet re-scan then runs with the same scan types. The old results stay on screen until it finishes and are then replaced in one go, keeping marks. It is fast because already-analysed items are cached.
+  - If the last scan was stopped early, the results say so.
+- **Background scanning on Android:** a local plugin (`packages/scan_keepalive`, Android only) starts a foreground service of type `dataSync` for a full scan. It shows a progress notification with a Stop action and keeps the process from being frozen while the user is in other apps. The service does no work itself.
+  - New permissions: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` and `POST_NOTIFICATIONS`. Still no `INTERNET`.
+  - On Android 15+ the system caps `dataSync` services at 6 hours a day, after which the service stops and the scan simply pauses.
+- **iPhone:** not yet. A grace period (`UIApplication.beginBackgroundTask`, about 30 s) needs native code in `ios/Runner`. That code is being changed on the Mac, and only the Mac can build and test it.
+
+## Fix (2026-12-18): rescans looked inconsistent
+
+What Harsh saw: tapping Scan cleared the previous results, then the screen sat at "8702 of 8702, in progress" for a while, and then the same results came back.
+
+Root cause, reproduced in `test/rescan_consistency_test.dart`:
+1. Every non-quiet scan wiped the visible results when it started.
+2. Once everything was cached, the analysis loop never yielded to the event loop. The screen froze on its last frame and intermediate results couldn't be delivered.
+3. The final step compared all 8,702 items pairwise in one isolate and reported no progress, so "N of N" stayed on screen.
+
+The fix:
+- **Results stay on screen.** If results are already showing, a scan keeps them visible and replaces them in one go when it finishes. Marks are kept. Only a first scan shows results as they're found. The Scan screen jumps straight to the results when there are some.
+- **The loop yields after every batch.**
+- **Grouping shows its own progress** ("Grouping similar items… 45%"). The notification updates immediately whenever the stage changes.
+- **Grouping is faster.** Pairwise comparison uses SIMD (Float32x4) and is spread over (cores − 1) isolates with balanced row ranges. On 8,702 items in the 4-core build machine it went from about 17 s to about 3 s. File sizes already known are reused, not looked up again.
+- **First launch after updating** from a version without saved results now rebuilds the results from the saved analysis automatically.
+- **Home** always shows "View results (N groups)" when there are results, also during a scan. The Scan button reads "Scan again" once results exist.

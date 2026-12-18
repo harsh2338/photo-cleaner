@@ -8,9 +8,13 @@ import 'photo_widgets.dart';
 /// Full-screen compare: swipe between photos in a group, pinch to zoom. Tapping
 /// the photo never marks it; marking uses the separate button below.
 class ViewerScreen extends StatefulWidget {
-  const ViewerScreen({super.key, required this.state, required this.group, required this.initial});
+  const ViewerScreen(
+      {super.key, required this.state, required this.group, required this.ids, required this.initial});
   final AppState state;
   final PhotoGroup group;
+
+  /// The group's items in the order shown on the results screen.
+  final List<String> ids;
   final int initial;
 
   @override
@@ -28,7 +32,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
-        final id = g.ids[_index];
+        final ids = widget.ids;
+        final id = ids[_index];
         final f = s.features[id];
         final marked = s.selection.isMarked(id);
         final canMark = s.selection.canMark(g, id, s.features);
@@ -38,17 +43,21 @@ class _ViewerScreenState extends State<ViewerScreen> {
           appBar: AppBar(
             backgroundColor: Colors.black,
             foregroundColor: Colors.white,
-            title: Text('${_index + 1} of ${g.ids.length}'),
+            title: Text('${_index + 1} of ${ids.length}'),
           ),
           body: Column(children: [
             Expanded(
               child: PageView.builder(
                 controller: _pc,
-                itemCount: g.ids.length,
+                itemCount: ids.length,
                 onPageChanged: (i) => setState(() => _index = i),
                 itemBuilder: (_, i) => InteractiveViewer(
                   maxScale: 6,
-                  child: Center(child: PhotoThumb(state: s, id: g.ids[i], size: 1600, fit: BoxFit.contain)),
+                  child: Stack(alignment: Alignment.center, children: [
+                    Center(child: PhotoThumb(state: s, id: ids[i], size: 1600, fit: BoxFit.contain)),
+                    if (s.features[ids[i]]?.isVideo ?? false)
+                      const Icon(Icons.play_circle_outline, size: 72, color: Colors.white70),
+                  ]),
                 ),
               ),
             ),
@@ -67,6 +76,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                     if (f != null)
                       Expanded(
                         child: Text(
+                          '${f.isVideo ? 'Video ${formatDuration(f.durationSec)} (one frame shown) · ' : ''}'
                           '${formatDate(f.created)} · ${f.width}×${f.height} · ${formatBytes(f.fileSize)}',
                           style: const TextStyle(color: Colors.white70),
                         ),
