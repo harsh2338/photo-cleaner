@@ -137,3 +137,27 @@ Harsh asked for "an option to sort them by size so that the larger images and vi
 
   Inside a group, size-based sorts put the largest item first, and the other sorts go oldest first. Filter chips (All / Photos / Videos) appear when there are video groups. Sorting and filtering never change what is marked; a test checks this.
 - All safety nets apply to videos unchanged: the same marking rules, the Review screen, the system dialog and the 30-day trash.
+
+## Addition (2026-12-18): results while scanning
+
+Harsh asked for duplicates to show up while the rest of the library is still being analysed.
+
+- The scan runs in the background, newest items first. Results open as soon as the first groups are found. On the results screen a banner shows progress and has a Stop button. The screen stays awake until the scan ends.
+- **Refresh timing:** the first results appear after 120 items are analysed. Later refreshes wait until the analysed count has grown by 50%, and the gap between refreshes is kept between 200 and 2,000 items. Each regroup runs in a background isolate while analysis carries on.
+- **Faster analysis:** the next batch's thumbnails are read and decoded while the model works on the current batch. The iCloud check now runs per batch instead of as one long pass over the whole library before anything else.
+- **Safety while results change:**
+  - Marks on items that drop out of every group are cleared.
+  - After each refresh, no group may have all of its items marked; the suggested keeper is unmarked if needed.
+  - Items moved to the trash during a scan are never brought back into the results.
+  - The re-check right before removal, the Review screen and the system dialog are unchanged.
+- **Stopping early:** if the scan is stopped, the results so far stay on screen with a note. A later scan is quick for items already checked, because they are cached.
+
+## Addition (2026-12-18): mark all except ★ for the whole list
+
+Each results tab has a "Mark all except ★ in N groups" button. It covers the groups currently shown, so it follows the active Photos/Videos filter and skips groups hidden with Keep all.
+
+- A dialog first says how many items and roughly how many MB will be marked. Nothing is marked unless the user confirms.
+- The ★ item and favourites are never marked.
+- Groups found later in a running scan are not marked.
+- "Clear all marks here" undoes it.
+- Removal still needs the Review screen and the phone's own confirmation.

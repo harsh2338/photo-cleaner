@@ -161,17 +161,19 @@ class _HomeBody extends StatelessWidget {
         FilledButton.icon(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
           icon: const Icon(Icons.search),
-          label: const Text('Scan'),
-          onPressed: state.chosenKinds.isEmpty
-              ? null
-              : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ScanningScreen(state: state))),
+          label: Text(state.scanning ? 'Scanning… view results' : 'Scan'),
+          onPressed: state.scanning
+              ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ResultsScreen(state: state)))
+              : state.chosenKinds.isEmpty
+                  ? null
+                  : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ScanningScreen(state: state))),
         ),
         if (state.chosenKinds.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text('Tick at least one option above.', textAlign: TextAlign.center),
           ),
-        if (state.hasResults) ...[
+        if (state.hasResults && !state.scanning) ...[
           const SizedBox(height: 8),
           OutlinedButton(
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),

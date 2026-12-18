@@ -44,6 +44,16 @@ class ResultsScreen extends StatelessWidget {
               ),
             ),
             body: Column(children: [
+              if (state.scanning) _ScanBanner(state: state),
+              if (!state.scanning && !state.scanFinished)
+                MaterialBanner(
+                  content: Text(state.scanError != null
+                      ? 'The scan stopped because of an error: ${state.scanError}'
+                      : 'The scan was stopped early, so these results cover only the newest '
+                          '${plural(state.photosScanned, 'item')}. Scan again to check the rest '
+                          '(already-checked items are remembered and go fast).'),
+                  actions: const [SizedBox.shrink()],
+                ),
               if (state.skippedNotOnDevice > 0)
                 MaterialBanner(
                   content: Text('${plural(state.skippedNotOnDevice, 'photo')} stored only in iCloud were skipped, '
@@ -134,6 +144,21 @@ class _GroupList extends StatelessWidget {
                     : '★ marks the photo we suggest keeping. Nothing is marked for removal until you tap 🗑.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+              if (groups.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 4, children: [
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.auto_fix_high),
+                    label: Text('Mark all except ★ in ${plural(groups.length, 'group')}'),
+                    onPressed: () => _confirmMarkAll(context, groups),
+                  ),
+                  if (groups.any((g) => g.ids.any(state.selection.isMarked)))
+                    TextButton(
+                      onPressed: () => state.clearMarksIn(groups),
+                      child: const Text('Clear all marks here'),
+                    ),
+                ]),
+              ],
               if (kept > 0)
                 TextButton(
                   onPressed: () => state.showKeptAgain(kind),
@@ -145,6 +170,34 @@ class _GroupList extends StatelessWidget {
         return GroupCard(state: state, group: groups[i - 1]);
       },
     );
+  }
+
+  Future<void> _confirmMarkAll(BuildContext context, List<PhotoGroup> groups) async {
+    final (n, bytes) = state.previewMarkAll(groups);
+    if (n == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nothing to mark: the rest are ★, favourites or already marked.')));
+      return;
+    }
+    final filter = state.mediaFilter == MediaFilter.all ? '' : ' (${state.mediaFilter.label.toLowerCase()} only)';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Mark ${plural(n, 'item')}?'),
+        content: Text(
+          'This marks every item except the ★ one in the ${plural(groups.length, 'group')} on the '
+          '${kind.title} tab$filter, about ${formatBytes(bytes)}. Favourites stay protected.\n\n'
+          'Nothing is removed yet: you can unmark anything, and you will see the full list on the '
+          'Review screen before your phone asks you to confirm.'
+          '${state.scanning ? '\n\nGroups found later in this scan will not be marked.' : ''}',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text('Mark ${plural(n, 'item')}')),
+        ],
+      ),
+    );
+    if (ok == true) state.markAllButSuggestedIn(groups);
   }
 }
 
@@ -235,5 +288,36 @@ class GroupCard extends StatelessWidget {
   void reportNothing(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Nothing to mark: the rest are favourites or already marked.')));
+  }
+}
+
+/// Shown on top of the results while the scan is still running.
+class _ScanBanner extends StatelessWidget {
+  const _ScanBanner({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Text(
+                state.total > 0
+                    ? 'Still scanning: ${state.done} of ${state.total}. New groups appear here as they are found.'
+                    : 'Still scanning…',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            TextButton(onPressed: state.cancelScan, child: const Text('Stop')),
+          ]),
+          LinearProgressIndicator(value: state.total > 0 ? state.done / state.total : null),
+        ]),
+      ),
+    );
   }
 }
