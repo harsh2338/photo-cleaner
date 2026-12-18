@@ -64,6 +64,11 @@ class Selection {
   void restoreGroup(PhotoGroup g) => dismissedGroups.remove(g.key);
 
   void unmark(String id) => _marked.remove(id);
+
+  /// Puts back marks saved from an earlier session (already re-checked).
+  void restore(Iterable<String> ids) => _marked
+    ..clear()
+    ..addAll(ids);
   void forgetMoved(Iterable<String> ids) => _marked.removeAll(ids);
 
   int markedBytes(Map<String, PhotoFeatures> f) =>

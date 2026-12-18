@@ -1,16 +1,20 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
+import 'package:scan_keepalive/scan_keepalive.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'core/feature_cache.dart';
 import 'core/grouping.dart';
 import 'core/history.dart';
 import 'core/refresh_policy.dart';
+import 'core/results_store.dart';
 import 'core/models.dart';
 import 'core/selection.dart';
 import 'core/sorting.dart';
@@ -97,12 +101,28 @@ class AppState extends ChangeNotifier {
         androidPermission: AndroidPermission(type: RequestType.common, mediaLocation: false),
       ),
     );
+    // Save marks the moment the app goes to the background.
+    _lifecycle = AppLifecycleListener(onPause: persistNow, onDetach: persistNow);
+    if (permission?.hasAccess ?? false) {
+      if (await restoreResults()) startScan(quiet: true);
+    }
     ready = true;
     notifyListeners();
   }
 
+  AppLifecycleListener? _lifecycle;
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    _persistTimer?.cancel();
+    super.dispose();
+  }
+
   /// Sets up the app's private files (also used by tests).
   Future<void> initStorage(Directory dir) async {
+    _results = ResultsStore(File('${dir.path}/results.json'));
+    _storageReady = true;
     _cache = FeatureCache(File('${dir.path}/features.bin'));
     history = HistoryLog(File('${dir.path}/history.json'));
     _dismissedFile = File('${dir.path}/kept_groups.json');
@@ -131,11 +151,99 @@ class AppState extends ChangeNotifier {
 
   void cancelScan() => _cancel = true;
 
+  // ---------- Saving results between sessions ----------
+
+  late ResultsStore _results;
+  bool _storageReady = false;
+  Timer? _persistTimer;
+
+  /// When the results on screen were saved, if they came from an earlier session.
+  DateTime? restoredFrom;
+
+  /// Looks up an item in the library by id (replaceable in tests).
+  Future<AssetEntity?> Function(String id) assetLookup = AssetEntity.fromId;
+
+  bool _scanIncludedVideos = true;
+
+  void _changed() {
+    notifyListeners();
+    _schedulePersist();
+  }
+
+  void _schedulePersist() {
+    if (!_storageReady) return;
+    _persistTimer?.cancel();
+    _persistTimer = Timer(const Duration(milliseconds: 600), persistNow);
+  }
+
+  /// Saves the current results and marks to the phone (private app folder).
+  Future<void> persistNow() async {
+    _persistTimer?.cancel();
+    if (!hasResults || !_storageReady) return;
+    final ids = {for (final g in groups) ...g.ids};
+    try {
+      await _results.save(SavedResults(
+        savedAt: DateTime.now(),
+        kinds: scannedKinds,
+        includeVideos: _scanIncludedVideos,
+        complete: scanFinished,
+        itemsScanned: photosScanned,
+        groups: groups,
+        items: {for (final id in ids) if (features[id] != null) id: features[id]!},
+        marked: selection.marked,
+        sort: sortMode.name,
+        filter: mediaFilter.name,
+      ));
+    } catch (_) {
+      // Saving is best effort; the next change tries again.
+    }
+  }
+
+  /// Shows the last saved results again, re-checked against the library as it
+  /// is now. Returns false if there was nothing to restore.
+  Future<bool> restoreResults() async {
+    final saved = await _results.load();
+    if (saved == null) return false;
+    final favNow = <String, bool?>{};
+    for (final id in saved.items.keys) {
+      final e = await assetLookup(id);
+      favNow[id] = e?.isFavorite;
+      if (e != null) assets[id] = e;
+    }
+    final r = reconcile(saved, favNow);
+    features
+      ..clear()
+      ..addAll(r.items);
+    groups = r.groups;
+    selection.restore(r.marked);
+    scannedKinds = saved.kinds;
+    _scanIncludedVideos = saved.includeVideos;
+    photosScanned = saved.itemsScanned;
+    scanFinished = saved.complete;
+    sortMode = SortMode.values.asNameMap()[saved.sort] ?? SortMode.mostSpace;
+    mediaFilter = MediaFilter.values.asNameMap()[saved.filter] ?? MediaFilter.all;
+    restoredFrom = saved.savedAt;
+    hasResults = true;
+    if (r.missing > 0) _schedulePersist();
+    notifyListeners();
+    return true;
+  }
+
   void _progress(String s, int d, int t) {
     stage = s;
     done = d;
     total = t;
     notifyListeners();
+    final now = DateTime.now();
+    if (scanning && !quietScan && now.difference(_lastNotice) > const Duration(seconds: 1)) {
+      _lastNotice = now;
+      ScanKeepAlive.update(
+        title: 'Scanning photos${t > 0 ? ': $d of $t' : ''}',
+        text: groups.isEmpty ? s : '${groups.length} groups found so far · everything stays on this phone',
+        done: d,
+        total: t,
+      );
+    }
   }
 
   void _checkCancel() {
@@ -144,11 +252,11 @@ class AppState extends ChangeNotifier {
 
   /// Starts a scan in the background. Results appear in [groups] while it
   /// runs (newest items first) and keep refreshing until it finishes.
-  void startScan() {
+  void startScan({bool quiet = false}) {
     if (scanning) return;
     scanError = null;
-    scanFinished = false;
-    scan().catchError((Object e) {
+    if (!quiet) scanFinished = false;
+    scan(quiet: quiet).catchError((Object e) {
       scanError = '$e';
       notifyListeners();
       return false;
@@ -168,10 +276,20 @@ class AppState extends ChangeNotifier {
 
   Future<void> _saveCache() => _cacheSaves = _cacheSaves.then((_) => _cache.save()).catchError((_) {});
 
+  /// True while re-checking restored results: the old results stay on screen
+  /// until the check finishes, then are replaced in one go.
+  bool quietScan = false;
+
+  DateTime _lastNotice = DateTime(0);
+
   /// Runs the chosen scans entirely on the phone. Returns false if cancelled.
-  Future<bool> scan() async {
+  /// With [quiet], re-checks the last results (same scan types) in the
+  /// background without clearing them first.
+  Future<bool> scan({bool quiet = false}) async {
     if (scanning) return false;
-    final kinds = {...chosenKinds};
+    final kinds = quiet ? {...scannedKinds} : {...chosenKinds};
+    final videos = quiet ? _scanIncludedVideos : includeVideos;
+    quietScan = quiet;
     final wantEmb = kinds.contains(GroupKind.near) || kinds.contains(GroupKind.scene);
     scanning = true;
     _cancel = false;
@@ -181,21 +299,33 @@ class AppState extends ChangeNotifier {
     final sizes = <String, int>{};
     try {
       await _wakelock(true);
+      if (!quiet) {
+        await ScanKeepAlive.start(
+          title: 'Scanning photos',
+          text: 'Everything stays on this phone',
+          onStopRequested: cancelScan,
+        );
+      }
       _progress('Reading your library…', 0, 0);
       await _cache.load();
       // Newest first, so recent duplicates show up within seconds.
-      final all = await library.allMedia(includeVideos: includeVideos);
+      final all = await library.allMedia(includeVideos: videos);
       _checkCancel();
       if (wantEmb) {
         _progress('Loading the on-device model…', 0, all.length);
         await embedder.load();
       }
-      groups = [];
-      features.clear();
-      scannedKinds = kinds;
-      photosScanned = 0;
-      skippedNotOnDevice = 0;
-      hasResults = true;
+      if (!quiet) {
+        groups = [];
+        features.clear();
+        scannedKinds = kinds;
+        _scanIncludedVideos = videos;
+        photosScanned = 0;
+        skippedNotOnDevice = 0;
+        hasResults = true;
+        restoredFrom = null;
+      }
+      var skipped = 0;
 
       // Reading thumbnails and decoding them (next batch) overlaps with the
       // model working on the current batch.
@@ -205,7 +335,8 @@ class AppState extends ChangeNotifier {
         _checkCancel();
         final prepared = await next!;
         next = i + batch < all.length ? _prepare(all, i + batch, batch, wantEmb) : null;
-        skippedNotOnDevice += prepared.skipped;
+        skipped += prepared.skipped;
+        if (!quiet) skippedNotOnDevice = skipped;
 
         final tensors = <Float32List>[];
         final owners = <int>[];
@@ -239,11 +370,11 @@ class AppState extends ChangeNotifier {
           _cache.entries[e.id] = c;
           feats[e.id] = _toFeatures(e, c);
         }
-        photosScanned = feats.length;
+        if (!quiet) photosScanned = feats.length;
         final analysed = (i + batch).clamp(0, all.length);
         _progress(wantEmb ? 'Analysing with the on-device model…' : 'Fingerprinting…', analysed, all.length);
 
-        if (_regrouping == null && _refreshPolicy.shouldRefresh(feats.length)) {
+        if (!quiet && _regrouping == null && _refreshPolicy.shouldRefresh(feats.length)) {
           _refreshPolicy.refreshed(feats.length);
           final snapshot = Map<String, PhotoFeatures>.of(feats);
           _regrouping = _regroup(snapshot, sizes, kinds).whenComplete(() => _regrouping = null);
@@ -256,7 +387,12 @@ class AppState extends ChangeNotifier {
       _progress('Finishing up…', all.length, all.length);
       await _regroup(feats, sizes, kinds);
       await _saveCache();
+      skippedNotOnDevice = skipped;
+      photosScanned = feats.length;
+      scannedKinds = kinds;
+      restoredFrom = null;
       scanFinished = true;
+      await persistNow();
       return true;
     } on CancelledException {
       await _regrouping;
@@ -264,7 +400,10 @@ class AppState extends ChangeNotifier {
       return false;
     } finally {
       scanning = false;
+      quietScan = false;
       await _wakelock(false);
+      await ScanKeepAlive.stop();
+      _schedulePersist();
       notifyListeners();
     }
   }
@@ -364,7 +503,7 @@ class AppState extends ChangeNotifier {
     final grouped = {for (final g in found) ...g.ids};
     selection.forgetMoved(selection.marked.where((id) => !grouped.contains(id)).toList());
     selection.repairGroups(found);
-    notifyListeners();
+    _changed();
   }
 
   PhotoFeatures _toFeatures(AssetEntity e, CachedFeatures c) {
@@ -392,12 +531,12 @@ class AppState extends ChangeNotifier {
 
   void setSort(SortMode m) {
     sortMode = m;
-    notifyListeners();
+    _changed();
   }
 
   void setFilter(MediaFilter m) {
     mediaFilter = m;
-    notifyListeners();
+    _changed();
   }
 
   bool get hasVideoGroups => groups.any((g) => groupIsVideo(g, features));
@@ -420,13 +559,13 @@ class AppState extends ChangeNotifier {
 
   MarkResult toggleMark(PhotoGroup g, String id) {
     final r = selection.toggle(g, id, features);
-    notifyListeners();
+    _changed();
     return r;
   }
 
   int markAllButSuggested(PhotoGroup g) {
     final n = selection.markAllButSuggested(g, features);
-    notifyListeners();
+    _changed();
     return n;
   }
 
@@ -438,7 +577,7 @@ class AppState extends ChangeNotifier {
     for (final g in list) {
       n += selection.markAllButSuggested(g, features);
     }
-    notifyListeners();
+    _changed();
     return n;
   }
 
@@ -459,17 +598,17 @@ class AppState extends ChangeNotifier {
     for (final g in list) {
       selection.clear(g);
     }
-    notifyListeners();
+    _changed();
   }
 
   void clearGroup(PhotoGroup g) {
     selection.clear(g);
-    notifyListeners();
+    _changed();
   }
 
   Future<void> keepAll(PhotoGroup g) async {
     selection.keepAll(g);
-    notifyListeners();
+    _changed();
     await _saveDismissed();
   }
 
@@ -477,7 +616,7 @@ class AppState extends ChangeNotifier {
     for (final g in groups.where((g) => g.kind == k)) {
       selection.restoreGroup(g);
     }
-    notifyListeners();
+    _changed();
     await _saveDismissed();
   }
 
@@ -486,7 +625,7 @@ class AppState extends ChangeNotifier {
 
   void unmark(String id) {
     selection.unmark(id);
-    notifyListeners();
+    _changed();
   }
 
   int get markedBytes => selection.markedBytes(features);
@@ -534,7 +673,7 @@ class AppState extends ChangeNotifier {
           time: DateTime.now(), ids: result.moved.toList(), bytes: bytes, notMoved: result.notMoved.length));
     }
     _removeFromResults(result.moved);
-    notifyListeners();
+    _changed();
     return TrashReport(
         moved: result.moved.length, notMoved: result.notMoved.length, dropped: check.dropped, bytes: bytes);
   }

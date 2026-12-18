@@ -3,6 +3,7 @@ import 'package:photo_manager/photo_manager.dart';
 
 import '../app_state.dart';
 import '../core/models.dart';
+import 'format.dart';
 import 'history_screen.dart';
 import 'results_screen.dart';
 import 'scanning_screen.dart';
@@ -161,7 +162,9 @@ class _HomeBody extends StatelessWidget {
         FilledButton.icon(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
           icon: const Icon(Icons.search),
-          label: Text(state.scanning ? 'Scanning… view results' : 'Scan'),
+          label: Text(state.scanning
+              ? (state.quietScan ? 'Checking for new photos… view results' : 'Scanning… view results')
+              : 'Scan'),
           onPressed: state.scanning
               ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ResultsScreen(state: state)))
               : state.chosenKinds.isEmpty
@@ -179,7 +182,9 @@ class _HomeBody extends StatelessWidget {
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             onPressed: () =>
                 Navigator.push(context, MaterialPageRoute(builder: (_) => ResultsScreen(state: state))),
-            child: const Text('Back to last results'),
+            child: Text(state.restoredFrom != null
+                ? 'Open saved results (${formatDate(state.restoredFrom!)})'
+                : 'Back to last results'),
           ),
         ],
       ],

@@ -161,3 +161,14 @@ Each results tab has a "Mark all except ★ in N groups" button. It covers the g
 - Groups found later in a running scan are not marked.
 - "Clear all marks here" undoes it.
 - Removal still needs the Review screen and the phone's own confirmation.
+
+## Addition (2026-12-18): saved results and background scanning
+
+- **Saved results:** after every change (debounced), and whenever the app goes to the background, the app saves `results.json` in its private folder. It holds the groups, item metadata (no fingerprints), the user's marks, the scan types, the sort and the filter.
+  - On launch the saved results are re-checked against the library before they are shown. Items deleted elsewhere are dropped, along with groups left with fewer than 2 items. Favourites are refreshed and unmarked. No group is left fully marked.
+  - A quiet re-scan then runs with the same scan types. The old results stay on screen until it finishes and are then replaced in one go, keeping marks. It is fast because already-analysed items are cached.
+  - If the last scan was stopped early, the results say so.
+- **Background scanning on Android:** a local plugin (`packages/scan_keepalive`, Android only) starts a foreground service of type `dataSync` for a full scan. It shows a progress notification with a Stop action and keeps the process from being frozen while the user is in other apps. The service does no work itself.
+  - New permissions: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` and `POST_NOTIFICATIONS`. Still no `INTERNET`.
+  - On Android 15+ the system caps `dataSync` services at 6 hours a day, after which the service stops and the scan simply pauses.
+- **iPhone:** not yet. A grace period (`UIApplication.beginBackgroundTask`, about 30 s) needs native code in `ios/Runner`. That code is being changed on the Mac, and only the Mac can build and test it.

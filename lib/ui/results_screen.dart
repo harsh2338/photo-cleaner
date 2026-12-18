@@ -307,9 +307,12 @@ class _ScanBanner extends StatelessWidget {
           Row(children: [
             Expanded(
               child: Text(
-                state.total > 0
-                    ? 'Still scanning: ${state.done} of ${state.total}. New groups appear here as they are found.'
-                    : 'Still scanning…',
+                state.quietScan
+                    ? 'Checking for new or deleted items since ${state.restoredFrom != null ? formatDate(state.restoredFrom!) : 'last time'}'
+                        '${state.total > 0 ? ' (${state.done} of ${state.total})' : ''}. Your marks are kept.'
+                    : state.total > 0
+                        ? 'Still scanning: ${state.done} of ${state.total}. New groups appear here as they are found.'
+                        : 'Still scanning…',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),

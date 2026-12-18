@@ -477,6 +477,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
+  scan_keepalive:
+    dependency: "direct main"
+    description:
+      path: "packages/scan_keepalive"
+      relative: true
+    source: path
+    version: "0.1.0"
   sky_engine:
     dependency: transitive
     description: flutter
