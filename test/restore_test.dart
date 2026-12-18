@@ -59,4 +59,26 @@ void main() {
     expect(await s.restoreResults(), isFalse);
     expect(s.hasResults, isFalse);
   });
+
+  test('after updating from a version without saved results, a quiet scan rebuilds them from the cache', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    final old = AppState(library: FakeLibrary(40), embedder: FakeEmbedder());
+    await old.initStorage(dir);
+    old.chosenKinds
+      ..clear()
+      ..add(GroupKind.near);
+    await old.scan();
+    old.dispose();
+    File('${dir.path}/results.json').deleteSync(); // the old version never wrote this
+
+    final emb = CountingEmbedder();
+    final s = AppState(library: FakeLibrary(40), embedder: emb);
+    await s.initStorage(dir);
+    expect(await s.restoreResults(), isFalse);
+    expect(await s.scan(quiet: true), isTrue);
+    expect(s.groups.length, 20);
+    expect(s.hasResults, isTrue);
+    expect(emb.calls, 0); // nothing re-analysed
+    s.dispose();
+  });
 }

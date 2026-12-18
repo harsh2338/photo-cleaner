@@ -151,4 +151,36 @@ void main() {
     expect(buildGroups([p('v1', video: true, dur: 30), p('v2', angle: a, video: true, dur: 30, secs: 999)], all),
         isEmpty);
   });
+
+  test('balanced row split covers every row once with similar work', () {
+    final r = balancedRows(1000, 8);
+    expect(r.first.$1, 0);
+    expect(r.last.$2, 1000);
+    for (var i = 1; i < r.length; i++) {
+      expect(r[i].$1, r[i - 1].$2);
+    }
+    int work((int, int) x) => [for (var i = x.$1; i < x.$2; i++) 1000 - 1 - i].fold(0, (a, b) => a + b);
+    final w = r.map(work).toList();
+    expect(w.reduce((a, b) => a > b ? a : b) / w.reduce((a, b) => a < b ? a : b), lessThan(1.2));
+  });
+
+  test('parallel grouping gives exactly the same groups as the plain version', () async {
+    final rnd = math.Random(7);
+    final photos = <PhotoFeatures>[];
+    for (var i = 0; i < 600; i++) {
+      final base = rnd.nextInt(150) * 2.4; // clusters of similar angles
+      photos.add(p('x$i', angle: base + rnd.nextDouble() * 6, secs: rnd.nextInt(100000), dhash: rnd.nextInt(1 << 20),
+          sha: i % 50 == 0 ? 'dup' : null, video: i % 7 == 0, dur: i % 7 == 0 ? 10 + rnd.nextInt(3) : 0));
+    }
+    String sig(List<PhotoGroup> g) => ([for (final x in g) '${x.kind.name}:${([...x.ids]..sort()).join(",")}:${x.suggestedKeepId}']..sort()).join('|');
+    final plain = buildGroups(photos, all);
+    final progress = <double>[];
+    final par = await buildGroupsParallel(photos, all, workers: 3, onProgress: progress.add);
+    expect(sig(par), sig(plain));
+    expect(plain, isNotEmpty);
+    expect(progress.last, 1);
+    for (var i = 1; i < progress.length; i++) {
+      expect(progress[i], greaterThanOrEqualTo(progress[i - 1]));
+    }
+  });
 }

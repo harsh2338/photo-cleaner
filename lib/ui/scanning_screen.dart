@@ -21,6 +21,11 @@ class _ScanningScreenState extends State<ScanningScreen> {
     super.initState();
     widget.state.addListener(_onChange);
     widget.state.startScan();
+    // With results already on screen, go straight to them: the scan updates
+    // them in place when it finishes.
+    if (widget.state.groups.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onChange());
+    }
   }
 
   @override
@@ -76,7 +81,7 @@ class _ScanningScreenState extends State<ScanningScreen> {
                         const SizedBox(height: 24),
                         LinearProgressIndicator(value: s.total > 0 ? s.done / s.total : null, minHeight: 8),
                         const SizedBox(height: 12),
-                        if (s.total > 0) Text('${s.done} of ${s.total}'),
+                        if (s.total > 0) Text(s.progressText),
                         const SizedBox(height: 24),
                         const Text(
                             'Starting with your newest photos. Results open as soon as the first '

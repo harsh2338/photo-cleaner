@@ -172,3 +172,20 @@ Each results tab has a "Mark all except ★ in N groups" button. It covers the g
   - New permissions: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` and `POST_NOTIFICATIONS`. Still no `INTERNET`.
   - On Android 15+ the system caps `dataSync` services at 6 hours a day, after which the service stops and the scan simply pauses.
 - **iPhone:** not yet. A grace period (`UIApplication.beginBackgroundTask`, about 30 s) needs native code in `ios/Runner`. That code is being changed on the Mac, and only the Mac can build and test it.
+
+## Fix (2026-12-18): rescans looked inconsistent
+
+What Harsh saw: tapping Scan cleared the previous results, then the screen sat at "8702 of 8702, in progress" for a while, and then the same results came back.
+
+Root cause, reproduced in `test/rescan_consistency_test.dart`:
+1. Every non-quiet scan wiped the visible results when it started.
+2. Once everything was cached, the analysis loop never yielded to the event loop. The screen froze on its last frame and intermediate results couldn't be delivered.
+3. The final step compared all 8,702 items pairwise in one isolate and reported no progress, so "N of N" stayed on screen.
+
+The fix:
+- **Results stay on screen.** If results are already showing, a scan keeps them visible and replaces them in one go when it finishes. Marks are kept. Only a first scan shows results as they're found. The Scan screen jumps straight to the results when there are some.
+- **The loop yields after every batch.**
+- **Grouping shows its own progress** ("Grouping similar items… 45%"). The notification updates immediately whenever the stage changes.
+- **Grouping is faster.** Pairwise comparison uses SIMD (Float32x4) and is spread over (cores − 1) isolates with balanced row ranges. On 8,702 items in the 4-core build machine it went from about 17 s to about 3 s. File sizes already known are reused, not looked up again.
+- **First launch after updating** from a version without saved results now rebuilds the results from the saved analysis automatically.
+- **Home** always shows "View results (N groups)" when there are results, also during a scan. The Scan button reads "Scan again" once results exist.

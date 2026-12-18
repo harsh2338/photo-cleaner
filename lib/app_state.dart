@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -43,7 +44,47 @@ List<ThumbAnalysis?> _analyzeBatch((List<Uint8List>, bool) m) => [
 Future<String> _sha256File(String path) async =>
     (await sha256.bind(File(path).openRead()).first).toString();
 
-List<PhotoGroup> _groupAll((List<PhotoFeatures>, Set<GroupKind>) m) => buildGroups(m.$1, m.$2);
+/// Background-isolate entry: groups with progress messages ('p', 0..1) and
+/// the result ('r', groups).
+Future<void> _groupEntry((SendPort, List<PhotoFeatures>, Set<GroupKind>, int) m) async {
+  final (port, list, kinds, workers) = m;
+  var last = -1;
+  final groups = await buildGroupsParallel(list, kinds, workers: workers, onProgress: (p) {
+    final pct = (p * 100).floor();
+    if (pct != last) {
+      last = pct;
+      port.send(pct);
+    }
+  });
+  port.send(groups);
+}
+
+Future<List<PhotoGroup>> _groupWithProgress(
+    List<PhotoFeatures> list, Set<GroupKind> kinds, void Function(int pct)? onPercent) async {
+  final port = ReceivePort();
+  final workers = (Platform.numberOfProcessors - 1).clamp(1, 6);
+  final done = Completer<List<PhotoGroup>>();
+  port.listen((msg) {
+    if (msg is int) {
+      onPercent?.call(msg);
+    } else if (msg is List<PhotoGroup>) {
+      done.complete(msg);
+      port.close();
+    } else if (msg is List && !done.isCompleted) {
+      // Uncaught error in the grouping isolate: [error, stack].
+      done.completeError(StateError('Grouping failed: ${msg.first}'));
+      port.close();
+    }
+  });
+  try {
+    await Isolate.spawn(_groupEntry, (port.sendPort, list, kinds, workers), errorsAreFatal: true,
+        onError: port.sendPort);
+  } catch (e) {
+    port.close();
+    rethrow;
+  }
+  return done.future;
+}
 
 /// Outcome of one "Move to trash" request, shown to the user afterwards.
 class TrashReport {
@@ -104,7 +145,14 @@ class AppState extends ChangeNotifier {
     // Save marks the moment the app goes to the background.
     _lifecycle = AppLifecycleListener(onPause: persistNow, onDetach: persistNow);
     if (permission?.hasAccess ?? false) {
-      if (await restoreResults()) startScan(quiet: true);
+      if (await restoreResults()) {
+        startScan(quiet: true);
+      } else {
+        // Earlier analysis but no saved results (e.g. right after updating
+        // from a version that didn't save them): rebuild them right away.
+        await _cache.load();
+        if (_cache.entries.isNotEmpty) startScan(quiet: true);
+      }
     }
     ready = true;
     notifyListeners();
@@ -229,16 +277,24 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  void _progress(String s, int d, int t) {
+  /// True when [done]/[total] is a percentage rather than an item count.
+  bool progressIsPercent = false;
+
+  /// "120 of 8,702" or "45%"; empty when there is no measurable progress.
+  String get progressText => total <= 0 ? '' : (progressIsPercent ? '$done%' : '$done of $total');
+
+  void _progress(String s, int d, int t, {bool percent = false}) {
+    final stageChanged = s != stage;
     stage = s;
     done = d;
     total = t;
+    progressIsPercent = percent;
     notifyListeners();
     final now = DateTime.now();
-    if (scanning && !quietScan && now.difference(_lastNotice) > const Duration(seconds: 1)) {
+    if (scanning && !quietScan && (stageChanged || now.difference(_lastNotice) > const Duration(seconds: 1))) {
       _lastNotice = now;
       ScanKeepAlive.update(
-        title: 'Scanning photos${t > 0 ? ': $d of $t' : ''}',
+        title: 'Scanning photos${t > 0 ? ': $progressText' : ''}',
         text: groups.isEmpty ? s : '${groups.length} groups found so far · everything stays on this phone',
         done: d,
         total: t,
@@ -280,6 +336,10 @@ class AppState extends ChangeNotifier {
   /// until the check finishes, then are replaced in one go.
   bool quietScan = false;
 
+  /// True when results are being shown as they are found (first scan); false
+  /// when existing results stay on screen until the scan finishes.
+  bool progressiveScan = false;
+
   DateTime _lastNotice = DateTime(0);
 
   /// Runs the chosen scans entirely on the phone. Returns false if cancelled.
@@ -287,8 +347,13 @@ class AppState extends ChangeNotifier {
   /// background without clearing them first.
   Future<bool> scan({bool quiet = false}) async {
     if (scanning) return false;
-    final kinds = quiet ? {...scannedKinds} : {...chosenKinds};
-    final videos = quiet ? _scanIncludedVideos : includeVideos;
+    final kinds = (quiet && scannedKinds.isNotEmpty) ? {...scannedKinds} : {...chosenKinds};
+    final videos = (quiet && scannedKinds.isNotEmpty) ? _scanIncludedVideos : includeVideos;
+    // With results already on screen, keep them there and replace them in
+    // one go at the end (no half-finished lists). Only a first scan shows
+    // results progressively.
+    final keepVisible = groups.isNotEmpty;
+    progressiveScan = !keepVisible;
     quietScan = quiet;
     final wantEmb = kinds.contains(GroupKind.near) || kinds.contains(GroupKind.scene);
     scanning = true;
@@ -296,7 +361,11 @@ class AppState extends ChangeNotifier {
     _removedDuringScan.clear();
     _refreshPolicy.reset();
     final feats = <String, PhotoFeatures>{};
-    final sizes = <String, int>{};
+    // File sizes already known from the results on screen need no new lookup.
+    final sizes = <String, int>{
+      for (final f in features.values)
+        if (f.fileSize > 0) f.id: f.fileSize
+    };
     try {
       await _wakelock(true);
       if (!quiet) {
@@ -315,7 +384,7 @@ class AppState extends ChangeNotifier {
         _progress('Loading the on-device model…', 0, all.length);
         await embedder.load();
       }
-      if (!quiet) {
+      if (!keepVisible) {
         groups = [];
         features.clear();
         scannedKinds = kinds;
@@ -336,7 +405,7 @@ class AppState extends ChangeNotifier {
         final prepared = await next!;
         next = i + batch < all.length ? _prepare(all, i + batch, batch, wantEmb) : null;
         skipped += prepared.skipped;
-        if (!quiet) skippedNotOnDevice = skipped;
+        if (!keepVisible) skippedNotOnDevice = skipped;
 
         final tensors = <Float32List>[];
         final owners = <int>[];
@@ -370,28 +439,32 @@ class AppState extends ChangeNotifier {
           _cache.entries[e.id] = c;
           feats[e.id] = _toFeatures(e, c);
         }
-        if (!quiet) photosScanned = feats.length;
+        if (!keepVisible) photosScanned = feats.length;
         final analysed = (i + batch).clamp(0, all.length);
         _progress(wantEmb ? 'Analysing with the on-device model…' : 'Fingerprinting…', analysed, all.length);
 
-        if (!quiet && _regrouping == null && _refreshPolicy.shouldRefresh(feats.length)) {
+        if (!keepVisible && _regrouping == null && _refreshPolicy.shouldRefresh(feats.length)) {
           _refreshPolicy.refreshed(feats.length);
           final snapshot = Map<String, PhotoFeatures>.of(feats);
           _regrouping = _regroup(snapshot, sizes, kinds).whenComplete(() => _regrouping = null);
           _saveCache();
         }
+        // Let the screen, notifications and finished background work through
+        // (with everything cached this loop would otherwise never yield).
+        await Future<void>.delayed(Duration.zero);
       }
       // Final, complete grouping.
       await _regrouping;
       _checkCancel();
-      _progress('Finishing up…', all.length, all.length);
-      await _regroup(feats, sizes, kinds);
+      _progress('Grouping similar items…', 0, 100, percent: true);
+      await _regroup(feats, sizes, kinds, showProgress: true);
       await _saveCache();
       skippedNotOnDevice = skipped;
       photosScanned = feats.length;
       scannedKinds = kinds;
       restoredFrom = null;
       scanFinished = true;
+      hasResults = true;
       await persistNow();
       return true;
     } on CancelledException {
@@ -447,7 +520,8 @@ class AppState extends ChangeNotifier {
 
   /// Groups everything analysed so far and publishes it. Runs alongside the
   /// scan; heavy work happens in a background isolate.
-  Future<void> _regroup(Map<String, PhotoFeatures> feats, Map<String, int> sizes, Set<GroupKind> kinds) async {
+  Future<void> _regroup(Map<String, PhotoFeatures> feats, Map<String, int> sizes, Set<GroupKind> kinds,
+      {bool showProgress = false}) async {
     // Exact copies: only hash originals that could be identical.
     if (kinds.contains(GroupKind.exact)) {
       final buckets = <String, List<PhotoFeatures>>{};
@@ -468,7 +542,9 @@ class AppState extends ChangeNotifier {
       }
     }
     final list = [for (final f in feats.values) if (!_removedDuringScan.contains(f.id)) f];
-    var found = await compute(_groupAll, (list, kinds));
+    var found = await _groupWithProgress(list, kinds,
+        showProgress ? (pct) => _progress('Grouping similar items…', (pct * 0.9).round(), 100, percent: true) : null);
+    if (showProgress) _progress('Measuring file sizes…', 90, 100, percent: true);
 
     // File sizes (for space estimates and size sorting), fetched once per item.
     final byId = {for (final f in list) f.id: f};
