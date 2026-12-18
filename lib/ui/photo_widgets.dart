@@ -133,6 +133,20 @@ class PhotoTile extends StatelessWidget {
                 GestureDetector(onTap: onOpen, child: PhotoThumb(state: state, id: id)),
                 if (marked) IgnorePointer(child: Container(color: cs.error.withValues(alpha: 0.25))),
                 if (group.suggestedKeepId == id) const Positioned(left: 4, top: 4, child: SuggestedBadge()),
+                if (f?.isVideo ?? false)
+                  Positioned(
+                    left: 4,
+                    bottom: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.play_arrow, size: 14, color: Colors.white),
+                        Text(formatDuration(f!.durationSec),
+                            style: const TextStyle(color: Colors.white, fontSize: 11)),
+                      ]),
+                    ),
+                  ),
                 if (f?.favorite ?? false)
                   const Positioned(
                       right: 4, top: 4, child: Icon(Icons.favorite, color: Colors.pinkAccent, size: 20)),

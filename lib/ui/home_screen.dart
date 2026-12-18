@@ -145,6 +145,18 @@ class _HomeBody extends StatelessWidget {
               isThreeLine: true,
             ),
           ),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: SwitchListTile(
+            value: state.includeVideos,
+            onChanged: state.setIncludeVideos,
+            secondary: const Icon(Icons.videocam_outlined, size: 32),
+            title: const Text('Include videos'),
+            subtitle: const Text('Videos usually take the most space. They are matched with other videos '
+                'of the same length (exact and near copies only).'),
+            isThreeLine: true,
+          ),
+        ),
         const SizedBox(height: 16),
         FilledButton.icon(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),

@@ -7,6 +7,8 @@ An Android and iPhone app that finds duplicate and similar photos **entirely on 
 2. **Near copies:** bursts, re-downloads, and resized or re-saved versions (visual fingerprint plus the on-device AI model).
 3. **Same scene:** different shots of the same moment. This one is opt-in and needs careful review.
 
+Videos are included by default (exact and near copies, matched only with videos of the same length). Results can be sorted by **most space to free**, **largest file**, **newest** or **most items**, and filtered to photos or videos.
+
 ## Privacy
 - The AI model (DINOv2-Small, Apache 2.0, int8, 24 MB) ships inside the app and runs locally through ONNX Runtime.
 - The Android build has **no INTERNET permission** (it is stripped in the manifest).

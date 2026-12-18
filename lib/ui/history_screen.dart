@@ -46,7 +46,7 @@ class HistoryScreen extends StatelessWidget {
         for (final e in entries)
           ListTile(
             leading: const Icon(Icons.delete_outline),
-            title: Text('${plural(e.ids.length, 'photo')} · ${formatBytes(e.bytes)}'),
+            title: Text('${plural(e.ids.length, 'item')} · ${formatBytes(e.bytes)}'),
             subtitle: Text(formatDate(e.time)),
           ),
       ]),

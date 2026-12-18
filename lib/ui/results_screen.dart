@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../core/models.dart';
+import '../core/sorting.dart';
 import 'format.dart';
 import 'photo_widgets.dart';
 import 'review_screen.dart';
@@ -23,6 +24,18 @@ class ResultsScreen extends StatelessWidget {
           child: Scaffold(
             appBar: AppBar(
               title: const Text('Results'),
+              actions: [
+                PopupMenuButton<SortMode>(
+                  tooltip: 'Sort',
+                  icon: const Icon(Icons.sort),
+                  initialValue: state.sortMode,
+                  onSelected: state.setSort,
+                  itemBuilder: (_) => [
+                    for (final m in SortMode.values)
+                      CheckedPopupMenuItem(value: m, checked: m == state.sortMode, child: Text(m.label)),
+                  ],
+                ),
+              ],
               bottom: TabBar(
                 isScrollable: kinds.length > 2,
                 tabs: [
@@ -37,6 +50,25 @@ class ResultsScreen extends StatelessWidget {
                       'so nothing had to be downloaded.'),
                   actions: const [SizedBox.shrink()],
                 ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Row(children: [
+                  Expanded(
+                    child: Text('Sorted by: ${state.sortMode.label}',
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                  if (state.hasVideoGroups || state.mediaFilter != MediaFilter.all)
+                    for (final m in MediaFilter.values)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(
+                          label: Text(m.label),
+                          selected: state.mediaFilter == m,
+                          onSelected: (_) => state.setFilter(m),
+                        ),
+                      ),
+                ]),
+              ),
               Expanded(
                 child: TabBarView(children: [for (final k in kinds) _GroupList(state: state, kind: k)]),
               ),
@@ -49,7 +81,7 @@ class ResultsScreen extends StatelessWidget {
                     child: Text(
                       marked == 0
                           ? 'Nothing marked yet'
-                          : '${plural(marked, 'photo')} marked · about ${formatBytes(state.markedBytes)}',
+                          : '${plural(marked, 'item')} marked · about ${formatBytes(state.markedBytes)}',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
@@ -91,7 +123,7 @@ class _GroupList extends StatelessWidget {
               Text(
                 groups.isEmpty
                     ? 'No ${kind.title.toLowerCase()} found.'
-                    : '${plural(groups.length, 'group')} · ${plural(photos, 'photo')}',
+                    : '${plural(groups.length, 'group')} · ${plural(photos, 'item')}',
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: 4),
@@ -124,6 +156,8 @@ class GroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final markedHere = group.ids.where(state.selection.isMarked).length;
+    final ids = state.orderedGroupIds(group);
+    final free = state.groupReclaimable(group);
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: Padding(
@@ -132,7 +166,9 @@ class GroupCard extends StatelessWidget {
           Row(children: [
             Expanded(
               child: Text(
-                '${plural(group.ids.length, 'photo')}${markedHere > 0 ? ' · $markedHere marked' : ''}',
+                '${plural(group.ids.length, 'item')}'
+                '${free > 0 ? ' · up to ${formatBytes(free)}' : ''}'
+                '${markedHere > 0 ? ' · $markedHere marked' : ''}',
                 style: Theme.of(context).textTheme.titleSmall,
               ),
             ),
@@ -161,15 +197,16 @@ class GroupCard extends StatelessWidget {
             height: 175,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: group.ids.length,
+              itemCount: ids.length,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, i) => PhotoTile(
                 state: state,
                 group: group,
-                id: group.ids[i],
+                id: ids[i],
                 onOpen: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => ViewerScreen(state: state, group: group, initial: i)),
+                  MaterialPageRoute(
+                      builder: (_) => ViewerScreen(state: state, group: group, ids: ids, initial: i)),
                 ),
               ),
             ),

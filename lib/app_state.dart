@@ -11,6 +11,7 @@ import 'core/grouping.dart';
 import 'core/history.dart';
 import 'core/models.dart';
 import 'core/selection.dart';
+import 'core/sorting.dart';
 import 'core/thumbnail_analysis.dart';
 import 'core/trash_logic.dart';
 import 'platform/embedder.dart';
@@ -24,7 +25,9 @@ List<ThumbAnalysis?> _analyzeBatch((List<Uint8List>, bool) m) => [
       for (final b in m.$1) b.isEmpty ? null : analyzeThumbnail(b, wantTensor: m.$2),
     ];
 
-String _sha256Hex(Uint8List bytes) => sha256.convert(bytes).toString();
+/// Streams the file so large videos never have to fit in memory.
+Future<String> _sha256File(String path) async =>
+    (await sha256.bind(File(path).openRead()).first).toString();
 
 List<PhotoGroup> _groupAll((List<PhotoFeatures>, Set<GroupKind>) m) => buildGroups(m.$1, m.$2);
 
@@ -55,6 +58,9 @@ class AppState extends ChangeNotifier {
 
   /// Scan types the user ticked on the home screen.
   final Set<GroupKind> chosenKinds = {GroupKind.exact, GroupKind.near};
+
+  /// Whether videos are scanned too (exact and near copies only).
+  bool includeVideos = true;
 
   // Scan progress.
   bool scanning = false;
@@ -87,7 +93,7 @@ class AppState extends ChangeNotifier {
     }
     permission = await PhotoManager.getPermissionState(
       requestOption: const PermissionRequestOption(
-        androidPermission: AndroidPermission(type: RequestType.image, mediaLocation: false),
+        androidPermission: AndroidPermission(type: RequestType.common, mediaLocation: false),
       ),
     );
     ready = true;
@@ -101,6 +107,11 @@ class AppState extends ChangeNotifier {
 
   void toggleKind(GroupKind k) {
     chosenKinds.contains(k) ? chosenKinds.remove(k) : chosenKinds.add(k);
+    notifyListeners();
+  }
+
+  void setIncludeVideos(bool v) {
+    includeVideos = v;
     notifyListeners();
   }
 
@@ -127,7 +138,7 @@ class AppState extends ChangeNotifier {
     try {
       _progress('Reading your library…', 0, 0);
       await _cache.load();
-      final all = await library.allImages();
+      final all = await library.allMedia(includeVideos: includeVideos);
       _checkCancel();
 
       final local = <AssetEntity>[];
@@ -205,16 +216,16 @@ class AppState extends ChangeNotifier {
       if (kinds.contains(GroupKind.exact)) {
         final buckets = <String, List<PhotoFeatures>>{};
         for (final f in feats.values) {
-          (buckets['${f.width}x${f.height}:${f.dhash}'] ??= []).add(f);
+          (buckets['${f.isVideo}:${f.width}x${f.height}:${f.durationSec}:${f.dhash}'] ??= []).add(f);
         }
         final cands = [for (final b in buckets.values) if (b.length > 1) ...b];
         for (var i = 0; i < cands.length; i++) {
           _checkCancel();
           final f = cands[i];
           if (f.sha == null) {
-            final bytes = await library.originalBytes(assets[f.id]!);
-            if (bytes != null) {
-              f.sha = await compute(_sha256Hex, bytes);
+            final file = await library.originalFile(assets[f.id]!);
+            if (file != null) {
+              f.sha = await compute(_sha256File, file.path);
               _cache.entries[f.id]?.sha = f.sha;
             }
           }
@@ -223,7 +234,7 @@ class AppState extends ChangeNotifier {
       }
       await _cache.save();
 
-      _progress('Grouping similar photos…', 0, 0);
+      _progress('Grouping similar items…', 0, 0);
       final list = feats.values.toList();
       var found = await compute(_groupAll, (list, kinds));
       _checkCancel();
@@ -234,17 +245,7 @@ class AppState extends ChangeNotifier {
       for (final id in grouped) {
         final f = feats[id]!;
         final size = await library.fileSize(assets[id]!);
-        feats[id] = PhotoFeatures(
-            id: f.id,
-            width: f.width,
-            height: f.height,
-            fileSize: size,
-            created: f.created,
-            favorite: f.favorite,
-            dhash: f.dhash,
-            emb: f.emb,
-            sha: f.sha,
-            sharpness: f.sharpness);
+        feats[id] = f.withFileSize(size);
         if (++n % 50 == 0) _progress('Measuring file sizes…', n, grouped.length);
       }
       found = [
@@ -288,13 +289,40 @@ class AppState extends ChangeNotifier {
       emb: c.emb,
       sha: c.sha,
       sharpness: c.sharpness,
+      isVideo: e.type == AssetType.video,
+      durationSec: e.duration,
     );
   }
 
   // ---------- Review ----------
 
-  List<PhotoGroup> visibleGroups(GroupKind k) =>
-      [for (final g in groups) if (g.kind == k && !selection.dismissedGroups.contains(g.key)) g];
+  SortMode sortMode = SortMode.mostSpace;
+  MediaFilter mediaFilter = MediaFilter.all;
+
+  void setSort(SortMode m) {
+    sortMode = m;
+    notifyListeners();
+  }
+
+  void setFilter(MediaFilter m) {
+    mediaFilter = m;
+    notifyListeners();
+  }
+
+  bool get hasVideoGroups => groups.any((g) => groupIsVideo(g, features));
+
+  /// Groups for one tab, sorted and filtered. Changing the sort or filter never
+  /// changes what is marked.
+  List<PhotoGroup> visibleGroups(GroupKind k) => sortAndFilter(
+        [for (final g in groups) if (g.kind == k && !selection.dismissedGroups.contains(g.key)) g],
+        features,
+        sortMode,
+        filter: mediaFilter,
+      );
+
+  List<String> orderedGroupIds(PhotoGroup g) => orderedIds(g, features, sortMode);
+
+  int groupReclaimable(PhotoGroup g) => reclaimableBytes(g, features);
 
   int keptGroupCount(GroupKind k) =>
       groups.where((g) => g.kind == k && selection.dismissedGroups.contains(g.key)).length;

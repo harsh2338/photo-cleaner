@@ -119,3 +119,21 @@ Model: `onnx-community/dinov2-small` int8-quantised ONNX (24 MB), with a Gather 
 | Unrelated | 20 | -0.03 / 0.01 / 0.12 | 23 to 42 |
 
 int8 stays within about 0.01 of fp32. With the rules above, all 28 near pairs are caught and none of the unrelated pairs match. Of the 15 scene pairs, 13 come out as same scene, 1 as a near copy (a 60% zoom) and 1 is missed (0.75, a texture-only image). The test photos are very varied, so real camera rolls will produce higher similarity between unrelated photos than this. That is why the same-scene threshold stays at a conservative 0.80.
+
+## Addition (2026-12-18): sort by size, and videos
+
+Harsh asked for "an option to sort them by size so that the larger images and videos can be deleted first".
+
+- **Videos:** there is an "Include videos" switch on the home screen, on by default. Videos are only ever matched with other videos, and their lengths must be within 1 s of each other.
+  - **Exact copies:** same length, same dimensions and the same frame fingerprint, then a SHA-256 of the file. The file is streamed, so large videos are never loaded into memory.
+  - **Near copies:** the same rules as photos, applied to the video's thumbnail frame.
+  - Videos are never put in Same scene groups.
+  - The viewer shows one frame with the length. There is no playback in this version.
+- **Sorting:** the Results screen has a sort menu with four orders:
+  - **Most space to free** (default): the bytes freed if everything except the ★ item and favourites were removed.
+  - **Largest file first**
+  - **Newest first**
+  - **Most items**
+
+  Inside a group, size-based sorts put the largest item first, and the other sorts go oldest first. Filter chips (All / Photos / Videos) appear when there are video groups. Sorting and filtering never change what is marked; a test checks this.
+- All safety nets apply to videos unchanged: the same marking rules, the Review screen, the system dialog and the 30-day trash.

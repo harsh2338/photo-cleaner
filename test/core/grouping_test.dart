@@ -28,7 +28,9 @@ PhotoFeatures p(String id,
         int size = 1000,
         bool fav = false,
         int? dhash,
-        bool emb = true}) =>
+        bool emb = true,
+        bool video = false,
+        int dur = 0}) =>
     PhotoFeatures(
         id: id,
         width: w,
@@ -39,7 +41,9 @@ PhotoFeatures p(String id,
         sha: sha,
         dhash: dhash,
         sharpness: sharp,
-        emb: emb ? vec(angle) : null);
+        emb: emb ? vec(angle) : null,
+        isVideo: video,
+        durationSec: dur);
 
 const all = {GroupKind.exact, GroupKind.near, GroupKind.scene};
 
@@ -132,5 +136,19 @@ void main() {
       p('sharp', sharp: 50, secs: 1),
     ], {GroupKind.near});
     expect(g2.single.suggestedKeepId, 'sharp');
+  });
+
+  test('videos match videos of about the same length, never photos', () {
+    expect(buildGroups([p('v1', video: true, dur: 30), p('v2', video: true, dur: 31, secs: 999)], {GroupKind.near}),
+        hasLength(1));
+    expect(buildGroups([p('v1', video: true, dur: 30), p('v2', video: true, dur: 45, secs: 999)], {GroupKind.near}),
+        isEmpty);
+    expect(buildGroups([p('v1', video: true, dur: 30), p('photo', secs: 999)], all), isEmpty);
+  });
+
+  test('videos are never put in same-scene groups', () {
+    final a = angleFor(0.85);
+    expect(buildGroups([p('v1', video: true, dur: 30), p('v2', angle: a, video: true, dur: 30, secs: 999)], all),
+        isEmpty);
   });
 }

@@ -24,6 +24,11 @@ class _UnionFind {
 bool isNearCopy(PhotoFeatures a, PhotoFeatures b) {
   final ea = a.emb, eb = b.emb;
   if (ea == null || eb == null) return false;
+  // Never match a photo with a video; videos must be about the same length.
+  if (a.isVideo != b.isVideo) return false;
+  if (a.isVideo && (a.durationSec - b.durationSec).abs() > Thresholds.videoMaxDurationDiffSec) {
+    return false;
+  }
   final c = cosine(ea, eb);
   if (c >= Thresholds.nearCosStrong) return true;
   if (c >= Thresholds.nearCosWithHash &&
@@ -149,9 +154,10 @@ List<PhotoGroup> buildGroups(
 
   // 3. Same scene: leader clustering in time order over what's left.
   if (kinds.contains(GroupKind.scene)) {
+    // Videos are left out: "same scene" is for photos only.
     final rest = [
       for (final p in photos)
-        if (p.emb != null && !used.contains(p.id)) p
+        if (p.emb != null && !p.isVideo && !used.contains(p.id)) p
     ]..sort((a, b) => a.created.compareTo(b.created));
     final leaders = <PhotoFeatures>[];
     final members = <List<String>>[];
