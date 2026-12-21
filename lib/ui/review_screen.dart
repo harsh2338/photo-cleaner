@@ -6,8 +6,6 @@ import '../app_state.dart';
 import 'format.dart';
 import 'photo_widgets.dart';
 
-/// Final check before anything happens. Lists exactly what will be moved to
-/// the trash; each photo can still be unmarked here.
 class ReviewScreen extends StatefulWidget {
   const ReviewScreen({super.key, required this.state});
   final AppState state;

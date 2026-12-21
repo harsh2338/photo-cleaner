@@ -9,10 +9,10 @@ PhotoFeatures f(String id, int size, {int day = 1, bool video = false, bool fav 
 void main() {
   final feats = {
     for (final x in [
-      f('a1', 5), f('a2', 4), // small photo group, frees 4
-      f('b1', 100), f('b2', 90, fav: true), f('b3', 3), // biggest file, but favourite protected: frees 3
-      f('v1', 500, video: true, day: 3), f('v2', 400, video: true, day: 3), // video group frees 400
-      f('c1', 10, day: 9), f('c2', 10, day: 9), f('c3', 10, day: 9), // newest, most items, frees 20
+      f('a1', 5), f('a2', 4),
+      f('b1', 100), f('b2', 90, fav: true), f('b3', 3),
+      f('v1', 500, video: true, day: 3), f('v2', 400, video: true, day: 3),
+      f('c1', 10, day: 9), f('c2', 10, day: 9), f('c3', 10, day: 9),
     ])
       x.id: x
   };

@@ -35,17 +35,13 @@ class _Prepared {
   final int skipped;
 }
 
-// Top-level helpers so background isolates capture nothing from AppState.
 List<ThumbAnalysis?> _analyzeBatch((List<Uint8List>, bool) m) => [
       for (final b in m.$1) b.isEmpty ? null : analyzeThumbnail(b, wantTensor: m.$2),
     ];
 
-/// Streams the file so large videos never have to fit in memory.
 Future<String> _sha256File(String path) async =>
     (await sha256.bind(File(path).openRead()).first).toString();
 
-/// Background-isolate entry: groups with progress messages ('p', 0..1) and
-/// the result ('r', groups).
 Future<void> _groupEntry((SendPort, List<PhotoFeatures>, Set<GroupKind>, int) m) async {
   final (port, list, kinds, workers) = m;
   var last = -1;
@@ -71,7 +67,6 @@ Future<List<PhotoGroup>> _groupWithProgress(
       done.complete(msg);
       port.close();
     } else if (msg is List && !done.isCompleted) {
-      // Uncaught error in the grouping isolate: [error, stack].
       done.completeError(StateError('Grouping failed: ${msg.first}'));
       port.close();
     }
@@ -86,7 +81,6 @@ Future<List<PhotoGroup>> _groupWithProgress(
   return done.future;
 }
 
-/// Outcome of one "Move to trash" request, shown to the user afterwards.
 class TrashReport {
   TrashReport({required this.moved, required this.notMoved, required this.dropped, required this.bytes});
   final int moved;
@@ -111,20 +105,16 @@ class AppState extends ChangeNotifier {
   bool ready = false;
   PermissionState? permission;
 
-  /// Scan types the user ticked on the home screen.
   final Set<GroupKind> chosenKinds = {GroupKind.exact, GroupKind.near};
 
-  /// Whether videos are scanned too (exact and near copies only).
   bool includeVideos = true;
 
-  // Scan progress.
   bool scanning = false;
   bool _cancel = false;
   String stage = '';
   int done = 0;
   int total = 0;
 
-  // Results.
   Set<GroupKind> scannedKinds = {};
   List<PhotoGroup> groups = [];
   final Map<String, PhotoFeatures> features = {};
@@ -142,14 +132,11 @@ class AppState extends ChangeNotifier {
         androidPermission: AndroidPermission(type: RequestType.common, mediaLocation: false),
       ),
     );
-    // Save marks the moment the app goes to the background.
     _lifecycle = AppLifecycleListener(onPause: persistNow, onDetach: persistNow);
     if (permission?.hasAccess ?? false) {
       if (await restoreResults()) {
         startScan(quiet: true);
       } else {
-        // Earlier analysis but no saved results (e.g. right after updating
-        // from a version that didn't save them): rebuild them right away.
         await _cache.load();
         if (_cache.entries.isNotEmpty) startScan(quiet: true);
       }
@@ -167,7 +154,6 @@ class AppState extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Sets up the app's private files (also used by tests).
   Future<void> initStorage(Directory dir) async {
     _results = ResultsStore(File('${dir.path}/results.json'));
     _storageReady = true;
@@ -199,16 +185,12 @@ class AppState extends ChangeNotifier {
 
   void cancelScan() => _cancel = true;
 
-  // ---------- Saving results between sessions ----------
-
   late ResultsStore _results;
   bool _storageReady = false;
   Timer? _persistTimer;
 
-  /// When the results on screen were saved, if they came from an earlier session.
   DateTime? restoredFrom;
 
-  /// Looks up an item in the library by id (replaceable in tests).
   Future<AssetEntity?> Function(String id) assetLookup = AssetEntity.fromId;
 
   bool _scanIncludedVideos = true;
@@ -224,7 +206,6 @@ class AppState extends ChangeNotifier {
     _persistTimer = Timer(const Duration(milliseconds: 600), persistNow);
   }
 
-  /// Saves the current results and marks to the phone (private app folder).
   Future<void> persistNow() async {
     _persistTimer?.cancel();
     if (!hasResults || !_storageReady) return;
@@ -243,12 +224,9 @@ class AppState extends ChangeNotifier {
         filter: mediaFilter.name,
       ));
     } catch (_) {
-      // Saving is best effort; the next change tries again.
     }
   }
 
-  /// Shows the last saved results again, re-checked against the library as it
-  /// is now. Returns false if there was nothing to restore.
   Future<bool> restoreResults() async {
     final saved = await _results.load();
     if (saved == null) return false;
@@ -277,10 +255,8 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  /// True when [done]/[total] is a percentage rather than an item count.
   bool progressIsPercent = false;
 
-  /// "120 of 8,702" or "45%"; empty when there is no measurable progress.
   String get progressText => total <= 0 ? '' : (progressIsPercent ? '$done%' : '$done of $total');
 
   void _progress(String s, int d, int t, {bool percent = false}) {
@@ -306,8 +282,6 @@ class AppState extends ChangeNotifier {
     if (_cancel) throw CancelledException();
   }
 
-  /// Starts a scan in the background. Results appear in [groups] while it
-  /// runs (newest items first) and keep refreshing until it finishes.
   void startScan({bool quiet = false}) {
     if (scanning) return;
     scanError = null;
@@ -322,8 +296,6 @@ class AppState extends ChangeNotifier {
   String? scanError;
   bool scanFinished = false;
 
-  /// Items moved to the trash while a scan is still running; the scan must not
-  /// bring them back.
   final Set<String> _removedDuringScan = {};
 
   final RefreshPolicy _refreshPolicy = RefreshPolicy();
@@ -332,26 +304,16 @@ class AppState extends ChangeNotifier {
 
   Future<void> _saveCache() => _cacheSaves = _cacheSaves.then((_) => _cache.save()).catchError((_) {});
 
-  /// True while re-checking restored results: the old results stay on screen
-  /// until the check finishes, then are replaced in one go.
   bool quietScan = false;
 
-  /// True when results are being shown as they are found (first scan); false
-  /// when existing results stay on screen until the scan finishes.
   bool progressiveScan = false;
 
   DateTime _lastNotice = DateTime(0);
 
-  /// Runs the chosen scans entirely on the phone. Returns false if cancelled.
-  /// With [quiet], re-checks the last results (same scan types) in the
-  /// background without clearing them first.
   Future<bool> scan({bool quiet = false}) async {
     if (scanning) return false;
     final kinds = (quiet && scannedKinds.isNotEmpty) ? {...scannedKinds} : {...chosenKinds};
     final videos = (quiet && scannedKinds.isNotEmpty) ? _scanIncludedVideos : includeVideos;
-    // With results already on screen, keep them there and replace them in
-    // one go at the end (no half-finished lists). Only a first scan shows
-    // results progressively.
     final keepVisible = groups.isNotEmpty;
     progressiveScan = !keepVisible;
     quietScan = quiet;
@@ -361,7 +323,6 @@ class AppState extends ChangeNotifier {
     _removedDuringScan.clear();
     _refreshPolicy.reset();
     final feats = <String, PhotoFeatures>{};
-    // File sizes already known from the results on screen need no new lookup.
     final sizes = <String, int>{
       for (final f in features.values)
         if (f.fileSize > 0) f.id: f.fileSize
@@ -377,7 +338,6 @@ class AppState extends ChangeNotifier {
       }
       _progress('Reading your library…', 0, 0);
       await _cache.load();
-      // Newest first, so recent duplicates show up within seconds.
       final all = await library.allMedia(includeVideos: videos);
       _checkCancel();
       if (wantEmb) {
@@ -396,8 +356,6 @@ class AppState extends ChangeNotifier {
       }
       var skipped = 0;
 
-      // Reading thumbnails and decoding them (next batch) overlaps with the
-      // model working on the current batch.
       const batch = 8;
       Future<_Prepared>? next = _prepare(all, 0, batch, wantEmb);
       for (var i = 0; i < all.length; i += batch) {
@@ -449,11 +407,8 @@ class AppState extends ChangeNotifier {
           _regrouping = _regroup(snapshot, sizes, kinds).whenComplete(() => _regrouping = null);
           _saveCache();
         }
-        // Let the screen, notifications and finished background work through
-        // (with everything cached this loop would otherwise never yield).
         await Future<void>.delayed(Duration.zero);
       }
-      // Final, complete grouping.
       await _regrouping;
       _checkCancel();
       _progress('Grouping similar items…', 0, 100, percent: true);
@@ -485,11 +440,9 @@ class AppState extends ChangeNotifier {
     try {
       on ? await WakelockPlus.enable() : await WakelockPlus.disable();
     } catch (_) {
-      // Keeping the screen on is a nicety; never fail a scan over it.
     }
   }
 
-  /// Fetches and analyses one batch (thumbnail decode runs in an isolate).
   Future<_Prepared> _prepare(List<AssetEntity> all, int start, int count, bool wantEmb) async {
     final chunk = all.sublist(start, (start + count).clamp(0, all.length));
     final onDevice = await Future.wait(chunk.map(library.isOnDevice));
@@ -518,11 +471,8 @@ class AppState extends ChangeNotifier {
     return _Prepared(items, cached, results, skipped);
   }
 
-  /// Groups everything analysed so far and publishes it. Runs alongside the
-  /// scan; heavy work happens in a background isolate.
   Future<void> _regroup(Map<String, PhotoFeatures> feats, Map<String, int> sizes, Set<GroupKind> kinds,
       {bool showProgress = false}) async {
-    // Exact copies: only hash originals that could be identical.
     if (kinds.contains(GroupKind.exact)) {
       final buckets = <String, List<PhotoFeatures>>{};
       for (final f in feats.values) {
@@ -546,7 +496,6 @@ class AppState extends ChangeNotifier {
         showProgress ? (pct) => _progress('Grouping similar items…', (pct * 0.9).round(), 100, percent: true) : null);
     if (showProgress) _progress('Measuring file sizes…', 90, 100, percent: true);
 
-    // File sizes (for space estimates and size sorting), fetched once per item.
     final byId = {for (final f in list) f.id: f};
     for (final g in found) {
       for (final id in g.ids) {
@@ -574,8 +523,6 @@ class AppState extends ChangeNotifier {
       ..clear()
       ..addAll(sized);
     groups = found;
-    // Groups change as the scan goes on: drop marks on items no longer in a
-    // group, and never leave a whole group marked.
     final grouped = {for (final g in found) ...g.ids};
     selection.forgetMoved(selection.marked.where((id) => !grouped.contains(id)).toList());
     selection.repairGroups(found);
@@ -600,8 +547,6 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  // ---------- Review ----------
-
   SortMode sortMode = SortMode.mostSpace;
   MediaFilter mediaFilter = MediaFilter.all;
 
@@ -617,8 +562,6 @@ class AppState extends ChangeNotifier {
 
   bool get hasVideoGroups => groups.any((g) => groupIsVideo(g, features));
 
-  /// Groups for one tab, sorted and filtered. Changing the sort or filter never
-  /// changes what is marked.
   List<PhotoGroup> visibleGroups(GroupKind k) => sortAndFilter(
         [for (final g in groups) if (g.kind == k && !selection.dismissedGroups.contains(g.key)) g],
         features,
@@ -645,9 +588,6 @@ class AppState extends ChangeNotifier {
     return n;
   }
 
-  /// "Mark all except ★" for every group in [list] (the groups currently
-  /// shown). Only marks; the Review screen and the phone still ask before
-  /// anything is removed. Groups found later in a running scan are not marked.
   int markAllButSuggestedIn(List<PhotoGroup> list) {
     var n = 0;
     for (final g in list) {
@@ -657,7 +597,6 @@ class AppState extends ChangeNotifier {
     return n;
   }
 
-  /// How many items [markAllButSuggestedIn] would mark, and their size.
   (int, int) previewMarkAll(List<PhotoGroup> list) {
     var n = 0, bytes = 0;
     for (final g in list) {
@@ -727,8 +666,6 @@ class AppState extends ChangeNotifier {
     return b;
   }
 
-  /// Sends the user's marked photos to the system trash. Called only from the
-  /// Review screen's button; the OS then asks the user to confirm again.
   Future<TrashReport> moveMarkedToTrash() async {
     final marked = selection.marked;
     final live = <String, LiveState>{};

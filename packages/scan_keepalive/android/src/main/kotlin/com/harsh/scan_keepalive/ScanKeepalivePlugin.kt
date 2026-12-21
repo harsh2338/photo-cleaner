@@ -57,7 +57,6 @@ class ScanKeepalivePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                 else -> result.notImplemented()
             }
         } catch (e: Exception) {
-            // Never let the keep-alive break a scan; the scan simply pauses in the background.
             result.success(false)
         }
     }

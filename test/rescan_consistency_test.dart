@@ -6,8 +6,6 @@ import 'package:photo_cleaner/core/models.dart';
 
 import 'fakes.dart';
 
-/// Harsh's report: tapping Scan again hides the previous results, sits at
-/// "N of N, in progress" for a while, then shows the same results.
 void main() {
   late AppState s;
   setUp(() async {
@@ -17,7 +15,7 @@ void main() {
     s.chosenKinds
       ..clear()
       ..add(GroupKind.near);
-    expect(await s.scan(), isTrue); // first scan fills the cache
+    expect(await s.scan(), isTrue);
     expect(s.groups.length, 150);
   });
   tearDown(() => s.dispose());
@@ -34,8 +32,6 @@ void main() {
     final states = <(String, int, int, bool)>[];
     s.addListener(() => states.add((s.stage, s.done, s.total, s.scanning)));
     await s.scan();
-    // Once done == total for the analysis, the next visible state must be a
-    // different stage (grouping) with its own progress, or the end of the scan.
     final idx = states.indexWhere((x) => x.$4 && x.$3 > 0 && x.$2 == x.$3 && x.$1.startsWith('Analys'));
     if (idx >= 0) {
       final after = states.skip(idx + 1).where((x) => x.$4).toList();

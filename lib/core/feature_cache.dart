@@ -2,24 +2,21 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-/// What we remember about one photo between scans.
 class CachedFeatures {
   CachedFeatures({required this.modified, this.dhash, this.sharpness = 0, this.emb, this.sha});
-  final int modified; // seconds since epoch of the photo's last change
+  final int modified;
   int? dhash;
   double sharpness;
   Float32List? emb;
   String? sha;
 }
 
-/// Compact binary cache stored in the app's private folder, so re-scans only
-/// analyse new or changed photos. Never leaves the phone.
 class FeatureCache {
   FeatureCache(this.file);
   final File file;
   final Map<String, CachedFeatures> entries = {};
 
-  static const _magic = 0x50434331; // "PCC1"
+  static const _magic = 0x50434331;
 
   Future<void> load() async {
     entries.clear();
@@ -66,7 +63,7 @@ class FeatureCache {
         entries[id] = CachedFeatures(modified: modified, dhash: dh, sharpness: sharp, emb: emb, sha: sha);
       }
     } catch (_) {
-      entries.clear(); // A damaged cache just means a slower next scan.
+      entries.clear();
     }
   }
 

@@ -291,7 +291,6 @@ class GroupCard extends StatelessWidget {
   }
 }
 
-/// Shown on top of the results while the scan is still running.
 class _ScanBanner extends StatelessWidget {
   const _ScanBanner({required this.state});
   final AppState state;

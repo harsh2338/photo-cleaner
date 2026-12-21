@@ -3,9 +3,6 @@ import 'dart:io';
 
 import 'models.dart';
 
-/// Everything needed to show the last results again after the app restarts:
-/// the groups, what the user marked, and how the list was set up. Stored only
-/// in the app's private folder on the phone.
 class SavedResults {
   SavedResults({
     required this.savedAt,
@@ -24,12 +21,10 @@ class SavedResults {
   final Set<GroupKind> kinds;
   final bool includeVideos;
 
-  /// False when the scan was stopped before it covered the whole library.
   final bool complete;
   final int itemsScanned;
   final List<PhotoGroup> groups;
 
-  /// Only the items that are in a group (no fingerprints or model output).
   final Map<String, PhotoFeatures> items;
   final Set<String> marked;
   final String? sort;
@@ -114,7 +109,7 @@ class ResultsStore {
       if (!await file.exists()) return null;
       return SavedResults.fromJson(jsonDecode(await file.readAsString()) as Map<String, dynamic>);
     } catch (_) {
-      return null; // Damaged or old format: just scan again.
+      return null;
     }
   }
 
@@ -129,10 +124,6 @@ class ResultsStore {
   }
 }
 
-/// Re-checks saved results against the library as it is now: drops items that
-/// were deleted elsewhere, refreshes favourites, drops groups left with fewer
-/// than two items, and fixes marks so no group is fully marked and no
-/// favourite or vanished item stays marked.
 class RestoredResults {
   RestoredResults(this.groups, this.items, this.marked, this.missing);
   final List<PhotoGroup> groups;
@@ -142,7 +133,6 @@ class RestoredResults {
 }
 
 RestoredResults reconcile(SavedResults saved, Map<String, bool?> favouriteNow) {
-  // favouriteNow[id] == null means the item no longer exists.
   bool exists(String id) => favouriteNow[id] != null;
   final items = <String, PhotoFeatures>{};
   saved.items.forEach((id, f) {

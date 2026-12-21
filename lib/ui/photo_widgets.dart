@@ -7,7 +7,6 @@ import '../core/models.dart';
 import '../core/selection.dart';
 import 'format.dart';
 
-/// Loads a local thumbnail through [AppState] (never from the network).
 class PhotoThumb extends StatelessWidget {
   const PhotoThumb({super.key, required this.state, required this.id, this.size = 320, this.fit = BoxFit.cover});
   final AppState state;
@@ -30,7 +29,6 @@ class PhotoThumb extends StatelessWidget {
   }
 }
 
-/// Explains why a mark was refused, and gives a small haptic tick on success.
 void reportMark(BuildContext context, MarkResult r) {
   switch (r) {
     case MarkResult.marked:
@@ -70,8 +68,6 @@ class SuggestedBadge extends StatelessWidget {
   }
 }
 
-/// The removal mark: a trash icon in a red circle when marked. Distinct from
-/// the star used for the suggested keeper.
 class MarkButton extends StatelessWidget {
   const MarkButton({super.key, required this.marked, required this.onTap, this.enabled = true});
   final bool marked;

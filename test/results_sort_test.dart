@@ -32,7 +32,7 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: ResultsScreen(state: s)));
     expect(find.textContaining('up to 762.9 MB'), findsOneWidget);
-    expect(find.text('Videos'), findsOneWidget); // filter chips appear when videos are present
+    expect(find.text('Videos'), findsOneWidget);
     await tester.tap(find.text('Videos'));
     await tester.pump();
     expect(s.visibleGroups(GroupKind.near), [big]);
@@ -60,7 +60,7 @@ void main() {
     await tester.tap(find.text('Mark all except ★ in 2 groups'));
     await tester.pumpAndSettle();
     expect(find.text('Mark 3 items?'), findsOneWidget);
-    expect(s.selection.marked, isEmpty); // nothing until confirmed
+    expect(s.selection.marked, isEmpty);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(s.selection.marked, isEmpty);

@@ -3,9 +3,7 @@ import 'dart:typed_data';
 
 import 'package:photo_manager/photo_manager.dart';
 
-/// Read-only access to the phone's photo library. Nothing here removes photos.
 class PhotoLibrary {
-  // Photos and videos; we only ever read them here.
   static const _permOption = PermissionRequestOption(
     androidPermission: AndroidPermission(type: RequestType.common, mediaLocation: false),
   );
@@ -17,7 +15,6 @@ class PhotoLibrary {
 
   Future<void> presentLimitedPicker() => PhotoManager.presentLimited();
 
-  /// All images (and videos if asked), newest first.
   Future<List<AssetEntity>> allMedia({required bool includeVideos}) async {
     final paths = await PhotoManager.getAssetPathList(
       type: includeVideos ? RequestType.common : RequestType.image,
@@ -38,8 +35,6 @@ class PhotoLibrary {
     return out;
   }
 
-  /// On iOS, true only when the full original is on the phone. We never pull
-  /// photos from iCloud, to keep everything off the network.
   Future<bool> isOnDevice(AssetEntity e) async {
     if (!Platform.isIOS) return true;
     return e.isLocallyAvailable(isOrigin: true);
@@ -48,10 +43,8 @@ class PhotoLibrary {
   Future<Uint8List?> thumbnail(AssetEntity e, {int size = 320}) =>
       e.thumbnailDataWithSize(ThumbnailSize(size, size), quality: 90);
 
-  /// The original file (on iOS only called for items already on the phone).
   Future<File?> originalFile(AssetEntity e) => e.originFile;
 
-  /// Size of the original file in bytes, or 0 if unknown.
   Future<int> fileSize(AssetEntity e) async {
     try {
       final f = await e.originFile;

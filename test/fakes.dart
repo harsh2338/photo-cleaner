@@ -8,7 +8,6 @@ import 'package:photo_cleaner/platform/embedder.dart';
 import 'package:photo_cleaner/platform/library.dart';
 import 'package:photo_manager/photo_manager.dart';
 
-/// [count] photos, newest first; photo 2k and 2k+1 are identical images.
 class FakeLibrary extends PhotoLibrary {
   FakeLibrary(this.count);
   final int count;
@@ -46,8 +45,6 @@ class FakeLibrary extends PhotoLibrary {
   Future<int> fileSize(AssetEntity e) async => 1000;
 }
 
-/// Turns the model input into a small vector: identical images give
-/// identical vectors, random images give unrelated ones.
 class FakeEmbedder extends Embedder {
   @override
   Future<void> load() async {}

@@ -33,5 +33,4 @@ flutter build ios --release                     # iOS, on a Mac with Xcode (iOS 
 ```
 The release APK is signed with the debug key. Set up your own signing key before publishing to Play Store.
 
-Design: `docs/superpowers/specs/2026-12-18-photo-cleaner-design.md`.
 Model preparation scripts: `tool/model/`. The prepared model (`assets/models/dinov2_small.onnx`, 24 MB) is committed directly, so a fresh clone builds without any download.

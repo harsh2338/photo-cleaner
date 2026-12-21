@@ -23,7 +23,6 @@ class _UnionFind {
   }
 }
 
-/// Photos never match videos, and videos must be about the same length.
 bool _compatible(PhotoFeatures a, PhotoFeatures b) {
   if (a.isVideo != b.isVideo) return false;
   if (a.isVideo && (a.durationSec - b.durationSec).abs() > Thresholds.videoMaxDurationDiffSec) {
@@ -32,28 +31,25 @@ bool _compatible(PhotoFeatures a, PhotoFeatures b) {
   return true;
 }
 
-/// The near-copy rules (spec, "Matching"), given the two items' cosine [c].
 bool _nearGivenCos(PhotoFeatures a, PhotoFeatures b, double c) {
   if (c >= Thresholds.nearCosStrong) return true;
-  if (c < Thresholds.nearCosTightHash) return false; // lowest threshold of any rule
+  if (c < Thresholds.nearCosTightHash) return false;
   final ha = a.dhash, hb = b.dhash;
   final ham = (ha != null && hb != null) ? hamming(ha, hb) : 64;
   if (c >= Thresholds.nearCosWithHash && ham <= Thresholds.nearMaxHamming) return true;
-  if (ham <= Thresholds.nearTightHamming) return true; // c >= nearCosTightHash here
+  if (ham <= Thresholds.nearTightHamming) return true;
   if (c >= Thresholds.nearCosBurst && a.created.difference(b.created).abs() <= Thresholds.burstWindow) {
     return true;
   }
   return false;
 }
 
-/// True when two photos count as near copies (spec, "Matching").
 bool isNearCopy(PhotoFeatures a, PhotoFeatures b) {
   final ea = a.emb, eb = b.emb;
   if (ea == null || eb == null || !_compatible(a, b)) return false;
   return _nearGivenCos(a, b, cosine(ea, eb));
 }
 
-/// SIMD view of an embedding (4 floats per lane), for fast dot products.
 Float32x4List simdView(Float32List e) {
   if (e.length % 4 != 0) {
     final padded = Float32List(((e.length + 3) ~/ 4) * 4)..setAll(0, e);
@@ -71,8 +67,6 @@ double dot4(Float32x4List a, Float32x4List b) {
   return acc.x + acc.y + acc.z + acc.w;
 }
 
-/// Near-copy pairs among [reps] for rows [start, end): a flat list
-/// [i0, j0, i1, j1, ...] with i < j. Pure, so it can run in any isolate.
 Int32List nearPairs(List<PhotoFeatures> reps, int start, int end) {
   final v = [for (final p in reps) simdView(p.emb!)];
   final out = <int>[];
@@ -92,7 +86,6 @@ Int32List nearPairs(List<PhotoFeatures> reps, int start, int end) {
   return Int32List.fromList(out);
 }
 
-/// Splits rows 0..n into [parts] ranges with about equal pair counts.
 List<(int, int)> balancedRows(int n, int parts) {
   if (n <= 1) return [(0, n)];
   final total = n * (n - 1) / 2;
@@ -110,7 +103,6 @@ List<(int, int)> balancedRows(int n, int parts) {
   return [for (final r in out) if (r.$2 > r.$1) r];
 }
 
-/// Suggested photo to keep: a suggestion only, the user decides.
 String suggestKeeper(GroupKind kind, List<PhotoFeatures> photos) {
   int byAge(PhotoFeatures a, PhotoFeatures b) => a.created.compareTo(b.created);
   if (kind == GroupKind.exact) {
@@ -136,10 +128,8 @@ String suggestKeeper(GroupKind kind, List<PhotoFeatures> photos) {
 class _Plan {
   _Plan(this.exactMembers, this.reps);
 
-  /// Exact-copy representative id -> all members (oldest first).
   final Map<String, List<String>> exactMembers;
 
-  /// Items compared for near copies (exact duplicates fold into their rep).
   final List<PhotoFeatures> reps;
 }
 
@@ -176,7 +166,6 @@ List<PhotoGroup> _finish(
   PhotoGroup make(GroupKind k, List<String> ids) =>
       PhotoGroup(kind: k, ids: ids, suggestedKeepId: suggestKeeper(k, [for (final i in ids) byId[i]!]));
 
-  // Near copies: union the pairs.
   final reps = plan.reps;
   final uf = _UnionFind(reps.length);
   for (final pairs in pairChunks) {
@@ -211,7 +200,6 @@ List<PhotoGroup> _finish(
     }
   });
 
-  // Same scene: leader clustering in time order over what's left (photos only).
   if (kinds.contains(GroupKind.scene)) {
     final rest = [
       for (final p in photos)
@@ -246,8 +234,6 @@ List<PhotoGroup> _finish(
   return groups;
 }
 
-/// Builds groups for the requested [kinds]. Each photo ends up in at most one
-/// group. Groups always have two or more photos.
 List<PhotoGroup> buildGroups(
   List<PhotoFeatures> photos,
   Set<GroupKind> kinds, {
@@ -259,8 +245,6 @@ List<PhotoGroup> buildGroups(
   return _finish(plan, photos, kinds, [pairs], onProgress);
 }
 
-/// Same result as [buildGroups], but the slow pairwise comparison is spread
-/// over [workers] background isolates. [onProgress] gets 0..1.
 Future<List<PhotoGroup>> buildGroupsParallel(
   List<PhotoFeatures> photos,
   Set<GroupKind> kinds, {

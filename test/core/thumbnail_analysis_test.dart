@@ -16,7 +16,7 @@ img.Image scene(int w, int h) {
 
 void main() {
   test('tensor has NCHW shape and ImageNet normalisation', () {
-    final t = dinoTensor(img.Image(width: 320, height: 240)); // all black
+    final t = dinoTensor(img.Image(width: 320, height: 240));
     expect(t.length, 3 * 224 * 224);
     expect(t[0], closeTo(-0.485 / 0.229, 1e-4));
     expect(t[224 * 224], closeTo(-0.456 / 0.224, 1e-4));

@@ -2,9 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// Keeps a long on-device scan running while the app is in the background.
-/// Android: a foreground service with a progress notification and a Stop
-/// button. Other platforms: no-op.
 class ScanKeepAlive {
   ScanKeepAlive._();
 
@@ -13,7 +10,6 @@ class ScanKeepAlive {
 
   static bool get _supported => Platform.isAndroid;
 
-  /// [onStopRequested] runs when the user taps Stop in the notification.
   static Future<bool> start({
     required String title,
     required String text,

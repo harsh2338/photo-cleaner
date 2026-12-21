@@ -52,7 +52,6 @@ void main() {
 
   test('reconcile unmarks new favourites and never leaves a group fully marked', () {
     final s = sample();
-    // Keeper 'a' was deleted elsewhere, 'c' became a favourite.
     final r = reconcile(s, {'a': null, 'b': false, 'c': true, 'v1': false, 'v2': false});
     final g = r.groups.firstWhere((g) => g.kind == GroupKind.near);
     expect(g.ids, ['b', 'c']);

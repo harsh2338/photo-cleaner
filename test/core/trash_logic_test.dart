@@ -74,7 +74,6 @@ void main() {
     }
     expect(offenders, isEmpty);
     final safe = File('lib/platform/safe_trash.dart').readAsStringSync();
-    // Android must never use the permanent delete call.
     final androidPart = safe.substring(safe.indexOf('androidMoveToTrash:'), safe.indexOf('iosMoveToRecentlyDeleted:'));
     expect(androidPart.contains('deleteWithIds'), isFalse);
     expect(androidPart.contains('moveToTrash'), isTrue);

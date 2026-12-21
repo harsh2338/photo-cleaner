@@ -10,11 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 
-/**
- * Foreground service whose only job is to keep the app process running (and
- * not frozen) while the on-device scan continues in Dart. It does no work of
- * its own and never touches photos.
- */
 class ScanService : Service() {
     companion object {
         const val CHANNEL_ID = "scan_progress"
@@ -23,7 +18,6 @@ class ScanService : Service() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_TEXT = "text"
 
-        /** Called on the main thread when the user taps "Stop" in the notification. */
         var onStopRequested: (() -> Unit)? = null
 
         fun ensureChannel(context: Context) {
@@ -81,7 +75,6 @@ class ScanService : Service() {
         return START_NOT_STICKY
     }
 
-    // Android 15+: dataSync services get a time limit; stop cleanly when reached.
     override fun onTimeout(startId: Int, fgsType: Int) {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

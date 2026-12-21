@@ -7,7 +7,6 @@ import 'package:photo_cleaner/core/models.dart';
 
 final t0 = DateTime(2026, 1, 1, 12);
 
-/// Unit vector in 2 used dims at [angleDeg]; cos between two = cos(Δangle).
 Float32List vec(double angleDeg) {
   final v = Float32List(8);
   final r = angleDeg * math.pi / 180;
@@ -97,7 +96,6 @@ void main() {
   });
 
   test('scene leader clustering does not chain', () {
-    // A~B (30deg, cos .866), B~C, but A vs C is 60deg (cos .5).
     final g = buildGroups(
         [p('A', angle: 0, secs: 0), p('B', angle: 30, secs: 1000), p('C', angle: 60, secs: 2000)],
         {GroupKind.scene});
@@ -168,7 +166,7 @@ void main() {
     final rnd = math.Random(7);
     final photos = <PhotoFeatures>[];
     for (var i = 0; i < 600; i++) {
-      final base = rnd.nextInt(150) * 2.4; // clusters of similar angles
+      final base = rnd.nextInt(150) * 2.4;
       photos.add(p('x$i', angle: base + rnd.nextDouble() * 6, secs: rnd.nextInt(100000), dhash: rnd.nextInt(1 << 20),
           sha: i % 50 == 0 ? 'dup' : null, video: i % 7 == 0, dur: i % 7 == 0 ? 10 + rnd.nextInt(3) : 0));
     }

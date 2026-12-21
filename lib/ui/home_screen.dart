@@ -159,7 +159,6 @@ class _HomeBody extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        // Results are always one tap away, also while a scan is running.
         if (state.hasResults && state.groups.isNotEmpty) ...[
           FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),

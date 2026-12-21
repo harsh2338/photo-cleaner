@@ -17,7 +17,6 @@ void main() {
     expect(find.text('Exact copies'), findsOneWidget);
     expect(find.text('Near copies'), findsOneWidget);
     expect(find.text('Same scene'), findsOneWidget);
-    // Same scene is opt-in.
     expect(state.chosenKinds, {GroupKind.exact, GroupKind.near});
 
     state.toggleKind(GroupKind.exact);

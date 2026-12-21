@@ -5,15 +5,12 @@ import '../core/models.dart';
 import 'format.dart';
 import 'photo_widgets.dart';
 
-/// Full-screen compare: swipe between photos in a group, pinch to zoom. Tapping
-/// the photo never marks it; marking uses the separate button below.
 class ViewerScreen extends StatefulWidget {
   const ViewerScreen(
       {super.key, required this.state, required this.group, required this.ids, required this.initial});
   final AppState state;
   final PhotoGroup group;
 
-  /// The group's items in the order shown on the results screen.
   final List<String> ids;
   final int initial;
 

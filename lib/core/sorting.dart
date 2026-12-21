@@ -23,8 +23,6 @@ extension MediaFilterText on MediaFilter {
 
 int _size(Map<String, PhotoFeatures> f, String id) => f[id]?.fileSize ?? 0;
 
-/// Bytes freed if every item except the suggested keeper were removed.
-/// Favourites are protected, so they never count.
 int reclaimableBytes(PhotoGroup g, Map<String, PhotoFeatures> f) {
   var total = 0;
   for (final id in g.ids) {
@@ -36,7 +34,6 @@ int reclaimableBytes(PhotoGroup g, Map<String, PhotoFeatures> f) {
 
 bool groupIsVideo(PhotoGroup g, Map<String, PhotoFeatures> f) => f[g.ids.first]?.isVideo ?? false;
 
-/// Returns a new list; the groups and the user's marks are not touched.
 List<PhotoGroup> sortAndFilter(
   List<PhotoGroup> groups,
   Map<String, PhotoFeatures> f,
@@ -57,7 +54,6 @@ List<PhotoGroup> sortAndFilter(
         SortMode.newest => newest(b).compareTo(newest(a)),
         SortMode.mostItems => b.ids.length.compareTo(a.ids.length),
       };
-  // Stable: ties keep their earlier order.
   final indexed = out.asMap().entries.toList()
     ..sort((x, y) {
       final c = cmp(x.value, y.value);
@@ -66,8 +62,6 @@ List<PhotoGroup> sortAndFilter(
   return [for (final e in indexed) e.value];
 }
 
-/// Order of items inside a group: largest first for size-based sorts,
-/// otherwise oldest first (so bursts read in order).
 List<String> orderedIds(PhotoGroup g, Map<String, PhotoFeatures> f, SortMode mode) {
   final ids = [...g.ids];
   if (mode == SortMode.mostSpace || mode == SortMode.largestFile) {

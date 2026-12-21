@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import 'results_screen.dart';
 
-/// Shown only until the first duplicates are found; the scan then keeps going
-/// in the background while the user reviews results.
 class ScanningScreen extends StatefulWidget {
   const ScanningScreen({super.key, required this.state});
   final AppState state;
@@ -21,8 +19,6 @@ class _ScanningScreenState extends State<ScanningScreen> {
     super.initState();
     widget.state.addListener(_onChange);
     widget.state.startScan();
-    // With results already on screen, go straight to them: the scan updates
-    // them in place when it finishes.
     if (widget.state.groups.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onChange());
     }
@@ -46,7 +42,7 @@ class _ScanningScreenState extends State<ScanningScreen> {
       _left = true;
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ResultsScreen(state: s)));
     } else if (!s.scanning) {
-      _left = true; // cancelled
+      _left = true;
       Navigator.pop(context);
     }
   }

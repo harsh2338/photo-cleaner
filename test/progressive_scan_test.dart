@@ -28,11 +28,10 @@ void main() {
     expect(ok, isTrue);
     expect(s.scanFinished, isTrue);
     expect(doneAtFirstResults, isNotNull);
-    expect(doneAtFirstResults!, lessThan(400)); // shown before the scan ended
-    // The first results come from the newest photos.
+    expect(doneAtFirstResults!, lessThan(400));
     expect(firstGroupIds!.every((id) => int.parse(id.substring(1)) < doneAtFirstResults!), isTrue);
     expect(s.groups.length, 200);
-    expect(s.selection.marked, isEmpty); // nothing marked by the app
+    expect(s.selection.marked, isEmpty);
   });
 
   test('a second scan reuses the cache', () async {
@@ -44,7 +43,7 @@ void main() {
     final first = emb.calls;
     await s.scan();
     expect(first, greaterThan(0));
-    expect(emb.calls, first); // nothing re-analysed
+    expect(emb.calls, first);
     expect(s.groups.length, 30);
   });
 }

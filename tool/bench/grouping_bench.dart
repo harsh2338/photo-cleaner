@@ -1,4 +1,3 @@
-// Times grouping on a library-sized random set: dart compile exe + run.
 import 'dart:math';
 import 'dart:typed_data';
 
