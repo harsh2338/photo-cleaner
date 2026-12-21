@@ -4,14 +4,11 @@ import 'package:image/image.dart' as img;
 
 import 'hashing.dart';
 
-/// Results of analysing one local thumbnail. Pure Dart, safe to run in an
-/// isolate.
 class ThumbAnalysis {
   ThumbAnalysis(this.dhash, this.sharpness, this.tensor);
   final int dhash;
   final double sharpness;
 
-  /// 1x3x224x224 float32 tensor for DINOv2, or null when not requested.
   final Float32List? tensor;
 }
 
@@ -28,8 +25,6 @@ Uint8List _gray(img.Image im) {
   return out;
 }
 
-/// Resize so the short side is 256, centre-crop 224x224, ImageNet-normalise,
-/// and lay out as NCHW.
 Float32List dinoTensor(img.Image src) {
   final shortSide = src.width < src.height ? src.width : src.height;
   final scale = 256 / shortSide;
@@ -53,8 +48,6 @@ Float32List dinoTensor(img.Image src) {
   return out;
 }
 
-/// Decodes a thumbnail and computes dHash, sharpness and (optionally) the
-/// model input. Returns null if the bytes can't be decoded.
 ThumbAnalysis? analyzeThumbnail(Uint8List encoded, {required bool wantTensor}) {
   final decoded = img.decodeImage(encoded);
   if (decoded == null) return null;

@@ -60,3 +60,5 @@ local.properties
 **/android/.gradle/
 **/ios/Pods/
 .env
+
+docs/superpowers/specs/2026-12-18-photo-cleaner-design.md

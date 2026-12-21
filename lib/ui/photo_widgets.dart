@@ -7,7 +7,6 @@ import '../core/models.dart';
 import '../core/selection.dart';
 import 'format.dart';
 
-/// Loads a local thumbnail through [AppState] (never from the network).
 class PhotoThumb extends StatelessWidget {
   const PhotoThumb({super.key, required this.state, required this.id, this.size = 320, this.fit = BoxFit.cover});
   final AppState state;
@@ -30,7 +29,6 @@ class PhotoThumb extends StatelessWidget {
   }
 }
 
-/// Explains why a mark was refused, and gives a small haptic tick on success.
 void reportMark(BuildContext context, MarkResult r) {
   switch (r) {
     case MarkResult.marked:
@@ -70,8 +68,6 @@ class SuggestedBadge extends StatelessWidget {
   }
 }
 
-/// The removal mark: a trash icon in a red circle when marked. Distinct from
-/// the star used for the suggested keeper.
 class MarkButton extends StatelessWidget {
   const MarkButton({super.key, required this.marked, required this.onTap, this.enabled = true});
   final bool marked;
@@ -133,6 +129,20 @@ class PhotoTile extends StatelessWidget {
                 GestureDetector(onTap: onOpen, child: PhotoThumb(state: state, id: id)),
                 if (marked) IgnorePointer(child: Container(color: cs.error.withValues(alpha: 0.25))),
                 if (group.suggestedKeepId == id) const Positioned(left: 4, top: 4, child: SuggestedBadge()),
+                if (f?.isVideo ?? false)
+                  Positioned(
+                    left: 4,
+                    bottom: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.play_arrow, size: 14, color: Colors.white),
+                        Text(formatDuration(f!.durationSec),
+                            style: const TextStyle(color: Colors.white, fontSize: 11)),
+                      ]),
+                    ),
+                  ),
                 if (f?.favorite ?? false)
                   const Positioned(
                       right: 4, top: 4, child: Icon(Icons.favorite, color: Colors.pinkAccent, size: 20)),

@@ -6,8 +6,6 @@ import '../app_state.dart';
 import 'format.dart';
 import 'photo_widgets.dart';
 
-/// Final check before anything happens. Lists exactly what will be moved to
-/// the trash; each photo can still be unmarked here.
 class ReviewScreen extends StatefulWidget {
   const ReviewScreen({super.key, required this.state});
   final AppState state;
@@ -38,17 +36,17 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${plural(n, 'photo')} · about ${formatBytes(s.markedBytes)}',
+                    Text('${plural(n, 'item')} · about ${formatBytes(s.markedBytes)}',
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 8),
                     Text(Platform.isIOS
-                        ? 'These photos will be moved to Recently Deleted in the Photos app. '
+                        ? 'These items will be moved to Recently Deleted in the Photos app. '
                             'You can restore them from there for 30 days. If you use iCloud Photos, '
                             'they will also be removed from your other devices.'
-                        : 'These photos will be moved to the phone\'s trash (Google Photos or Files → Trash). '
+                        : 'These items will be moved to the phone\'s trash (Google Photos or Files → Trash). '
                             'You can restore them from there for 30 days.'),
                     const SizedBox(height: 8),
-                    const Text('Your phone will ask you to confirm once more. Tap ✕ on a photo to keep it.'),
+                    const Text('Your phone will ask you to confirm once more. Tap ✕ on an item to keep it.'),
                   ]),
                 ),
               ),
@@ -92,7 +90,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 icon: _busy
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.delete_outline),
-                label: Text(n == 0 ? 'Nothing to move' : 'Move ${plural(n, 'photo')} to trash'),
+                label: Text(n == 0 ? 'Nothing to move' : 'Move ${plural(n, 'item')} to trash'),
                 onPressed: (n == 0 || _busy) ? null : _confirm,
               ),
             ),
@@ -110,14 +108,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(r.moved > 0 ? 'Moved ${plural(r.moved, 'photo')} to trash' : 'Nothing was moved'),
+          title: Text(r.moved > 0 ? 'Moved ${plural(r.moved, 'item')} to trash' : 'Nothing was moved'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (r.moved > 0) Text('About ${formatBytes(r.bytes)} will be freed once the trash is emptied.'),
             if (r.notMoved > 0)
-              Text('${plural(r.notMoved, 'photo')} stayed in your library (cancelled or not allowed). '
+              Text('${plural(r.notMoved, 'item')} stayed in your library (cancelled or not allowed). '
                   'They are still marked.'),
             if (r.dropped.isNotEmpty)
-              Text('${plural(r.dropped.length, 'photo')} were left out: ${r.dropped.values.toSet().join('; ')}.'),
+              Text('${plural(r.dropped.length, 'item')} were left out: ${r.dropped.values.toSet().join('; ')}.'),
             const SizedBox(height: 8),
             const Text('You can restore moved photos from the trash for 30 days.'),
           ]),

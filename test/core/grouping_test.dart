@@ -7,7 +7,6 @@ import 'package:photo_cleaner/core/models.dart';
 
 final t0 = DateTime(2026, 1, 1, 12);
 
-/// Unit vector in 2 used dims at [angleDeg]; cos between two = cos(Δangle).
 Float32List vec(double angleDeg) {
   final v = Float32List(8);
   final r = angleDeg * math.pi / 180;
@@ -28,7 +27,9 @@ PhotoFeatures p(String id,
         int size = 1000,
         bool fav = false,
         int? dhash,
-        bool emb = true}) =>
+        bool emb = true,
+        bool video = false,
+        int dur = 0}) =>
     PhotoFeatures(
         id: id,
         width: w,
@@ -39,7 +40,9 @@ PhotoFeatures p(String id,
         sha: sha,
         dhash: dhash,
         sharpness: sharp,
-        emb: emb ? vec(angle) : null);
+        emb: emb ? vec(angle) : null,
+        isVideo: video,
+        durationSec: dur);
 
 const all = {GroupKind.exact, GroupKind.near, GroupKind.scene};
 
@@ -93,7 +96,6 @@ void main() {
   });
 
   test('scene leader clustering does not chain', () {
-    // A~B (30deg, cos .866), B~C, but A vs C is 60deg (cos .5).
     final g = buildGroups(
         [p('A', angle: 0, secs: 0), p('B', angle: 30, secs: 1000), p('C', angle: 60, secs: 2000)],
         {GroupKind.scene});
@@ -132,5 +134,51 @@ void main() {
       p('sharp', sharp: 50, secs: 1),
     ], {GroupKind.near});
     expect(g2.single.suggestedKeepId, 'sharp');
+  });
+
+  test('videos match videos of about the same length, never photos', () {
+    expect(buildGroups([p('v1', video: true, dur: 30), p('v2', video: true, dur: 31, secs: 999)], {GroupKind.near}),
+        hasLength(1));
+    expect(buildGroups([p('v1', video: true, dur: 30), p('v2', video: true, dur: 45, secs: 999)], {GroupKind.near}),
+        isEmpty);
+    expect(buildGroups([p('v1', video: true, dur: 30), p('photo', secs: 999)], all), isEmpty);
+  });
+
+  test('videos are never put in same-scene groups', () {
+    final a = angleFor(0.85);
+    expect(buildGroups([p('v1', video: true, dur: 30), p('v2', angle: a, video: true, dur: 30, secs: 999)], all),
+        isEmpty);
+  });
+
+  test('balanced row split covers every row once with similar work', () {
+    final r = balancedRows(1000, 8);
+    expect(r.first.$1, 0);
+    expect(r.last.$2, 1000);
+    for (var i = 1; i < r.length; i++) {
+      expect(r[i].$1, r[i - 1].$2);
+    }
+    int work((int, int) x) => [for (var i = x.$1; i < x.$2; i++) 1000 - 1 - i].fold(0, (a, b) => a + b);
+    final w = r.map(work).toList();
+    expect(w.reduce((a, b) => a > b ? a : b) / w.reduce((a, b) => a < b ? a : b), lessThan(1.2));
+  });
+
+  test('parallel grouping gives exactly the same groups as the plain version', () async {
+    final rnd = math.Random(7);
+    final photos = <PhotoFeatures>[];
+    for (var i = 0; i < 600; i++) {
+      final base = rnd.nextInt(150) * 2.4;
+      photos.add(p('x$i', angle: base + rnd.nextDouble() * 6, secs: rnd.nextInt(100000), dhash: rnd.nextInt(1 << 20),
+          sha: i % 50 == 0 ? 'dup' : null, video: i % 7 == 0, dur: i % 7 == 0 ? 10 + rnd.nextInt(3) : 0));
+    }
+    String sig(List<PhotoGroup> g) => ([for (final x in g) '${x.kind.name}:${([...x.ids]..sort()).join(",")}:${x.suggestedKeepId}']..sort()).join('|');
+    final plain = buildGroups(photos, all);
+    final progress = <double>[];
+    final par = await buildGroupsParallel(photos, all, workers: 3, onProgress: progress.add);
+    expect(sig(par), sig(plain));
+    expect(plain, isNotEmpty);
+    expect(progress.last, 1);
+    for (var i = 1; i < progress.length; i++) {
+      expect(progress[i], greaterThanOrEqualTo(progress[i - 1]));
+    }
   });
 }

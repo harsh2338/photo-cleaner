@@ -18,8 +18,6 @@ class HistoryEntry {
       notMoved: (j['notMoved'] as int?) ?? 0);
 }
 
-/// Log of every batch moved to the trash (safety net 8). Stored privately on
-/// the phone.
 class HistoryLog {
   HistoryLog(this.file);
   final File file;

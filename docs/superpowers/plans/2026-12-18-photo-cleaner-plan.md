@@ -8,7 +8,7 @@
 
 **Tech Stack:** Flutter 3.50.3, photo_manager ^3.12.0, flutter_onnxruntime ^1.10.0, image ^4.13.1, crypto ^3.0.8, path_provider, wakelock_plus. Model: DINOv2-Small ONNX (quantised), `assets/models/dinov2_small_q.onnx`.
 
-**Spec:** `docs/superpowers/specs/2026-12-18-photo-cleaner-design.md`
+**Spec:** kept outside the repository
 
 ## Global Constraints
 

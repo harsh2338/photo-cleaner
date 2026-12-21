@@ -1,6 +1,5 @@
 import 'models.dart';
 
-/// Current facts about a marked photo, re-read just before removal.
 class LiveState {
   LiveState({required this.exists, required this.favorite});
   final bool exists;
@@ -10,16 +9,11 @@ class LiveState {
 class Revalidation {
   Revalidation(this.ok, this.dropped);
 
-  /// Photos that are still safe to send to the trash.
   final List<String> ok;
 
-  /// Photo id -> human-readable reason it was dropped.
   final Map<String, String> dropped;
 }
 
-/// Re-checks every marked photo right before removal: it must still exist, not
-/// be a favourite, and its group must keep at least one existing, unmarked
-/// photo. (Safety net 7 in the design.)
 Revalidation revalidate(
   Set<String> marked,
   List<PhotoGroup> groups,
@@ -43,7 +37,6 @@ Revalidation revalidate(
     if (inGroup.isEmpty) continue;
     final keepers = g.ids.where((id) => !candidate.contains(id) && (live[id]?.exists ?? false));
     if (keepers.isEmpty) {
-      // Keep the suggested photo (or the first) so the group is never emptied.
       final spare = inGroup.contains(g.suggestedKeepId) ? g.suggestedKeepId : inGroup.first;
       candidate.remove(spare);
       dropped[spare] = 'Kept so at least one photo of this group stays';
@@ -62,9 +55,6 @@ class TrashResult {
   List<String> get notMoved => [for (final id in requested) if (!moved.contains(id)) id];
 }
 
-/// The only route by which photos leave the library. It sends them to the
-/// system trash (Android 11+) or Recently Deleted (iOS), both recoverable for
-/// 30 days, and both show the system's own confirmation dialog.
 class SafeTrash {
   SafeTrash({
     required this.isAndroid,
@@ -78,10 +68,8 @@ class SafeTrash {
   final bool isIOS;
   final int androidSdk;
 
-  /// Must call MediaStore.createTrashRequest (photo_manager `moveToTrash`).
   final Future<List<String>> Function(List<String> ids) androidMoveToTrash;
 
-  /// Must call PHAssetChangeRequest.deleteAssets (goes to Recently Deleted).
   final Future<List<String>> Function(List<String> ids) iosMoveToRecentlyDeleted;
 
   Future<TrashResult> moveToTrash(List<String> ids) async {
@@ -97,7 +85,6 @@ class SafeTrash {
     } else {
       throw UnsupportedError('Removing photos is only supported on Android and iOS.');
     }
-    // Only count ids we actually asked for.
     final asked = ids.toSet();
     return TrashResult(ids, moved.where(asked.contains).toSet());
   }

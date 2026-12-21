@@ -1,7 +1,5 @@
 import 'dart:typed_data';
 
-/// 64-bit difference hash from a 9x8 greyscale image (row-major, 72 bytes).
-/// Bit is set when a pixel is brighter than its right neighbour.
 int dHash(Uint8List gray9x8) {
   if (gray9x8.length != 72) {
     throw ArgumentError('dHash expects 72 bytes (9x8), got ${gray9x8.length}');
@@ -19,7 +17,6 @@ int dHash(Uint8List gray9x8) {
   return hash;
 }
 
-/// Number of differing bits between two 64-bit hashes.
 int hamming(int a, int b) {
   var x = a ^ b;
   var count = 0;
@@ -30,7 +27,6 @@ int hamming(int a, int b) {
   return count;
 }
 
-/// Variance of the 4-neighbour Laplacian: higher means sharper.
 double laplacianVariance(Uint8List gray, int w, int h) {
   if (w < 3 || h < 3) return 0;
   var sum = 0.0;
